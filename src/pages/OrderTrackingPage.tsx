@@ -25,6 +25,7 @@ import { customerStatusView, customerTimelineLabel, effectiveCustomerStatusEvent
 import { CustomerFieldRequests } from "@/components/orders/CustomerFieldRequests";
 import { getSubmissionDisplayTitle, getSubmissionAddressLine } from "@/lib/order-display";
 import { getMessageSenderLabel, resolveSenderKind } from "@/lib/order-message-sender";
+import { buildSubmissionOverview } from "@/lib/order-overview";
 import { useAuth } from "@/hooks/useAuth";
 import { useCustomerConversationReads } from "@/hooks/useCustomerConversationReads";
 import { CustomerMessageReadIndicator } from "@/components/orders/conversation/CustomerMessageReadIndicator";
@@ -417,7 +418,16 @@ export default function OrderTrackingPage() {
   const { token } = useParams<{ token: string }>();
   const qc = useQueryClient();
   const { user } = useAuth();
-  const isInternalViewer = !!user && user.role !== "customer_user";
+  // Who the server will record as sender (never decided in the browser).
+  const { data: senderIdentity } = useQuery({
+    queryKey: ["tracking-sender-identity", token, user?.id ?? "anon"],
+    enabled: !!token && !!user,
+    queryFn: async () => {
+      const { data } = await supabase.functions.invoke("order-message-public-send", { body: { tracking_token: token, action: "identity" } });
+      return (data as any)?.ok ? (data as { role: string; sender_name: string; company_name: string | null; audience_note: string }) : null;
+    },
+  });
+  const isInternalViewer = senderIdentity?.role === "internal";
   const [replyText, setReplyText] = useState("");
   const [replyFiles, setReplyFiles] = useState<File[]>([]);
   const [replyFileNames, setReplyFileNames] = useState<Record<number, string>>({});
@@ -459,6 +469,15 @@ export default function OrderTrackingPage() {
       const { data } = await (supabase as any)
         .rpc("get_submission_values_by_token", { _token: token! });
       return data || [];
+    },
+  });
+
+  const { data: templateFields = [] } = useQuery({
+    queryKey: ["tracking-fields", token],
+    enabled: !!token,
+    queryFn: async () => {
+      const { data } = await (supabase as any).rpc("get_submission_fields_by_token", { _token: token! });
+      return (data || []) as any[];
     },
   });
 
@@ -704,6 +723,9 @@ export default function OrderTrackingPage() {
     [attachments],
   );
 
+  const overviewGroups = useMemo(() => buildSubmissionOverview(templateFields as any[], values as any[]), [templateFields, values]);
+  const originalAttachments = useMemo(() => visibleAttachments.filter((a: any) => !a.message_id && a.field_key !== "admin_message"), [visibleAttachments]);
+
   // Group attachments by message_id for in-bubble rendering
   const attachmentsByMessage = useMemo(() => {
     const map = new Map<string, ChatAttachment[]>();
@@ -791,19 +813,7 @@ export default function OrderTrackingPage() {
     );
   }
 
-  const summaryFields = [
-    { key: "kundenavn", label: "Kunde" },
-    { key: "firmanavn", label: "Firma" },
-    { key: "bestiller_navn", label: "Bestiller" },
-    { key: "kontaktperson_kunde", label: "Kontaktperson" },
-    { key: "anleggsadresse", label: "Oppdragssted" },
-    { key: "oensket_dato", label: "Ønsket dato" },
-    { key: "oensket_tid", label: "Ønsket tid" },
-    { key: "referanse_po", label: "Referanse/PO" },
-    { key: "oppdragstittel", label: "Oppdrag" },
-  ];
 
-  const visibleSummary = summaryFields.filter((f) => valuesMap[f.key]);
   const hasMessages = allMessages.length > 0;
   const isClosed = view.step === "completed";
 
@@ -1012,24 +1022,49 @@ export default function OrderTrackingPage() {
           submitterName={sub.submitter_name || sub.notification_recipient_name}
         />
 
-        {/* Summary */}
-        {visibleSummary.length > 0 && (
-          <Card className="border-0 shadow-[0_4px_16px_-6px_rgba(0,0,0,0.08)] rounded-3xl">
-            <CardContent className="pt-7 pb-6 px-6 sm:px-8">
-              <h3 className="text-base font-bold text-foreground mb-5 flex items-center gap-2.5">
-                <span className="h-9 w-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-                  <Sparkles className="h-4 w-4" />
-                </span>
-                Oppsummering
-              </h3>
-              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
-                {visibleSummary.map((f) => (
-                  <div key={f.key}>
-                    <dt className="text-[11px] uppercase tracking-wider text-muted-foreground/80 font-semibold">{f.label}</dt>
-                    <dd className="text-sm text-foreground mt-0.5">{String(valuesMap[f.key])}</dd>
-                  </div>
-                ))}
-              </dl>
+        {/* Originally submitted order – read-only, separate from the conversation */}
+        {overviewGroups.length > 0 && (
+          <Card className="border-0 shadow-[0_4px_16px_-6px_rgba(0,0,0,0.08)] rounded-3xl" data-testid="tracking-order-overview">
+            <CardContent className="pt-7 pb-6 px-6 sm:px-8 space-y-6">
+              <div>
+                <h3 className="text-base font-bold text-foreground flex items-center gap-2.5">
+                  <span className="h-9 w-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+                    <Sparkles className="h-4 w-4" />
+                  </span>
+                  Innsendt bestilling
+                </h3>
+                <p className="text-xs text-muted-foreground mt-1.5 ml-[46px]">
+                  Slik bestillingen ble sendt inn {format(new Date(sub.submitted_at || sub.created_at), "d. MMMM yyyy 'kl.' HH:mm", { locale: nb })}. Senere opplysninger finner du under meldinger.
+                </p>
+              </div>
+              {overviewGroups.map((g) => (
+                <section key={g.id}>
+                  <h4 className="text-[11px] uppercase tracking-wider text-muted-foreground/80 font-semibold mb-2">{g.title}</h4>
+                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
+                    {g.items.map((f) => (
+                      <div key={f.key} className={f.multiline ? "sm:col-span-2" : undefined}>
+                        <dt className="text-xs text-muted-foreground">{f.label}</dt>
+                        <dd className="text-sm text-foreground mt-0.5 whitespace-pre-wrap break-words">{f.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              ))}
+              {originalAttachments.length > 0 && (
+                <section>
+                  <h4 className="text-[11px] uppercase tracking-wider text-muted-foreground/80 font-semibold mb-2">Vedlegg fra bestillingen</h4>
+                  <ul className="space-y-1.5">
+                    {originalAttachments.map((a: any) => (
+                      <li key={a.id}>
+                        <button type="button" className="text-sm text-primary underline-offset-2 hover:underline inline-flex items-center gap-1.5"
+                          onClick={async () => { const url = await trackingUrlResolver(a); if (url) window.open(url, "_blank", "noopener"); }}>
+                          <FileText className="h-3.5 w-3.5" />{a.display_name || a.original_filename || a.file_name}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
             </CardContent>
           </Card>
         )}
@@ -1189,11 +1224,11 @@ export default function OrderTrackingPage() {
               {/* Reply input */}
               {!isClosed && (
                 <div className="space-y-3 pt-4 border-t border-border/60">
-                  {isInternalViewer && (
-                    <div className="rounded-lg border border-amber-300/60 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800/60 px-3 py-2 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2">
+                  {senderIdentity && (
+                    <div className="rounded-lg border border-amber-300/60 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800/60 px-3 py-2 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2" data-testid="tracking-sender-identity">
                       <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
                       <span>
-                        Du er innlogget som <strong>{user?.name || user?.email}</strong>. Meldingen sendes som <strong>MCS Service</strong>, ikke som kunde.
+                        Sendes som <strong>{senderIdentity.sender_name}{senderIdentity.company_name ? `, ${senderIdentity.company_name}` : ""}</strong>. {senderIdentity.audience_note}
                       </span>
                     </div>
                   )}
@@ -1203,7 +1238,7 @@ export default function OrderTrackingPage() {
                     onChange={(e) => setReplyText(e.target.value)}
                     placeholder={
                       isInternalViewer
-                        ? "Skriv en melding til kunden som MCS Service..."
+                        ? "Skriv en melding til bestiller med ditt eget navn..."
                         : openRequest ? "Skriv svaret ditt her..." : "Skriv en melding til oss..."
                     }
                     rows={3}

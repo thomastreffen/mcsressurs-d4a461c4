@@ -14806,13 +14806,17 @@ export type Database = {
           id: string
           is_visible_to_customer: boolean
           message_type: string
+          notify_technicians: boolean
           replied_at: string | null
           requires_reply: boolean
           review_status: string | null
           reviewed_at: string | null
           reviewed_by_user_id: string | null
+          sender_company_id: string | null
+          sender_company_name: string | null
           sender_name: string | null
           sender_participant_id: string | null
+          sender_role: string | null
           sender_type: string
           sender_user_id: string | null
           source: string
@@ -14829,13 +14833,17 @@ export type Database = {
           id?: string
           is_visible_to_customer?: boolean
           message_type?: string
+          notify_technicians?: boolean
           replied_at?: string | null
           requires_reply?: boolean
           review_status?: string | null
           reviewed_at?: string | null
           reviewed_by_user_id?: string | null
+          sender_company_id?: string | null
+          sender_company_name?: string | null
           sender_name?: string | null
           sender_participant_id?: string | null
+          sender_role?: string | null
           sender_type: string
           sender_user_id?: string | null
           source?: string
@@ -14852,13 +14860,17 @@ export type Database = {
           id?: string
           is_visible_to_customer?: boolean
           message_type?: string
+          notify_technicians?: boolean
           replied_at?: string | null
           requires_reply?: boolean
           review_status?: string | null
           reviewed_at?: string | null
           reviewed_by_user_id?: string | null
+          sender_company_id?: string | null
+          sender_company_name?: string | null
           sender_name?: string | null
           sender_participant_id?: string | null
+          sender_role?: string | null
           sender_type?: string
           sender_user_id?: string | null
           source?: string
@@ -15569,6 +15581,65 @@ export type Database = {
             columns: ["calculation_id"]
             isOneToOne: false
             referencedRelation: "calculations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_message_technician_notifications: {
+        Row: {
+          attempts: number
+          company_id: string
+          created_at: string
+          created_by: string | null
+          event_id: string | null
+          finished_at: string | null
+          graph_status: number | null
+          id: string
+          message_id: string
+          reason: string | null
+          recipient_email: string | null
+          status: string
+          submission_id: string
+          technician_id: string | null
+        }
+        Insert: {
+          attempts?: number
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          event_id?: string | null
+          finished_at?: string | null
+          graph_status?: number | null
+          id?: string
+          message_id: string
+          reason?: string | null
+          recipient_email?: string | null
+          status?: string
+          submission_id: string
+          technician_id?: string | null
+        }
+        Update: {
+          attempts?: number
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          event_id?: string | null
+          finished_at?: string | null
+          graph_status?: number | null
+          id?: string
+          message_id?: string
+          reason?: string | null
+          recipient_email?: string | null
+          status?: string
+          submission_id?: string
+          technician_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_message_technician_notifications_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "order_form_messages"
             referencedColumns: ["id"]
           },
         ]
@@ -20884,6 +20955,17 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      get_submission_fields_by_token: {
+        Args: { _token: string }
+        Returns: {
+          field_key: string
+          field_type: string
+          label: string
+          section_order: number
+          section_title: string
+          sort_order: number
+        }[]
+      }
       get_submission_messages_by_token: {
         Args: { _token: string }
         Returns: {
@@ -20896,13 +20978,17 @@ export type Database = {
           id: string
           is_visible_to_customer: boolean
           message_type: string
+          notify_technicians: boolean
           replied_at: string | null
           requires_reply: boolean
           review_status: string | null
           reviewed_at: string | null
           reviewed_by_user_id: string | null
+          sender_company_id: string | null
+          sender_company_name: string | null
           sender_name: string | null
           sender_participant_id: string | null
+          sender_role: string | null
           sender_type: string
           sender_user_id: string | null
           source: string

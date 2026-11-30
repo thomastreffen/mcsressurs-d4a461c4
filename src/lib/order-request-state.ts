@@ -1,3 +1,4 @@
+import { isOrderNotificationEcho } from "./order-overview";
 import {
   mapToExternalStatus,
   type ExternalStatus,
@@ -254,7 +255,8 @@ export function deriveOrderConversationState(
   statusChangedAt?: string | null,
 ): DerivedOrderConversationState {
   const rawStatus = toOrderStatus(submissionStatus);
-  const conversation = buildUnifiedOrderConversation(orderMessages, legacyComments);
+  // The re-ingested «Ny bestilling» notification is a copy of the order, not a message.
+  const conversation = buildUnifiedOrderConversation(orderMessages.filter((m: any) => !isOrderNotificationEcho(m)), legacyComments);
   const requestMessages = conversation.filter((message) => message.message_type === "request_info" && message.requires_reply);
   const hasOpenRequest = requestMessages.some((message) => !message.replied_at);
   const hasUnreviewedReply = requestMessages.some((message) => !!message.replied_at && !message.reviewed_at);

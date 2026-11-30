@@ -47,6 +47,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { useCompanyContext } from "@/hooks/useCompanyContext";
 import { computeQualityScore, type QualityResult } from "@/lib/order-quality";
 import { getMessageSenderLabel, resolveSenderKind } from "@/lib/order-message-sender";
+import { isOrderNotificationEcho } from "@/lib/order-overview";
+import { TECH_NOTIFY_LABEL, techNotifyRetryable } from "@/lib/order-technician-notify";
 import { QualityBadge } from "@/components/orders/QualityBadge";
 import { QualityIssuesPanel } from "@/components/orders/QualityIssuesPanel";
 import { RequestInfoDialog } from "@/components/orders/RequestInfoDialog";
@@ -90,6 +92,7 @@ export default function OrderFormDetailPage() {
   const [commentFileNames, setCommentFileNames] = useState<Record<number, string>>({});
   const [renameTarget, setRenameTarget] = useState<RenameTarget | null>(null);
   const [commentVisibility, setCommentVisibility] = useState<"internal" | "shared">("shared");
+  const [notifyTechnicians, setNotifyTechnicians] = useState(false);
   const [sendEmailNotification, setSendEmailNotification] = useState(true);
   // Set when the planner chose "Venter kunde": status is applied only together with a shared message.
   const [pendingWaitingCustomer, setPendingWaitingCustomer] = useState(false);
@@ -191,9 +194,39 @@ export default function OrderFormDetailPage() {
         .select("*")
         .eq("submission_id", id!)
         .order("created_at", { ascending: true });
-      return data || [];
+      // The re-ingested «Ny bestilling» e-mail is a copy of the order, not a message.
+      return (data || []).filter((m: any) => !isOrderNotificationEcho(m));
     },
   });
+
+  // Technicians assigned to the job(s) created from this order – the «til montør» audience.
+  const { data: assignedTechs = [] } = useQuery({
+    queryKey: ["order-assigned-techs", id],
+    enabled: !!id,
+    queryFn: async () => {
+      const { data } = await supabase.from("events").select("id, event_technicians(technician:technicians(id,name))").eq("source_order_form_id", id!).is("deleted_at", null);
+      const map = new Map<string, string>();
+      (data || []).forEach((e: any) => (e.event_technicians || []).forEach((t: any) => t.technician && map.set(t.technician.id, t.technician.name)));
+      return [...map.entries()].map(([tid, name]) => ({ id: tid, name }));
+    },
+  });
+
+  const { data: techNotifications = [] } = useQuery({
+    queryKey: ["order-tech-notifications", id],
+    enabled: !!id,
+    queryFn: async () => {
+      const { data } = await (supabase as any).from("order_message_technician_notifications").select("id,message_id,technician_id,status,reason,created_at,finished_at").eq("submission_id", id!);
+      return (data || []) as any[];
+    },
+  });
+  const techName = (tid: string | null) => (assignedTechs as any[]).find((t) => t.id === tid)?.name || "Montør";
+
+  const notifyTechs = async (messageId: string, retryTechnicianId?: string) => {
+    const { data, error } = await supabase.functions.invoke("order-message-technician-notify", { body: { message_id: messageId, ...(retryTechnicianId ? { retry_technician_id: retryTechnicianId } : {}) } });
+    qc.invalidateQueries({ queryKey: ["order-tech-notifications", id] });
+    if (error) return { ok: false, error: error.message };
+    return data as { ok: boolean; code?: string; results?: { status: string; name: string | null; reason?: string | null }[] };
+  };
 
   // Conversation reads (internal/admin flow)
   const visibleMessageIdsAdmin = useMemo(
@@ -571,6 +604,7 @@ export default function OrderFormDetailPage() {
         source: "app",
         addressed_to_participant_id: addressedTo || null,
         sender_participant_id: senderParticipant?.id || null,
+        notify_technicians: !isShared && notifyTechnicians,
         // Set by the server only after Microsoft accepted the e-mail.
         email_notification_sent: false,
         email_notification_sent_at: null,
@@ -674,7 +708,12 @@ export default function OrderFormDetailPage() {
           } as any);
         }
       }
-      return { isShared, emailResult, statusApplied };
+      // Technician e-mail never blocks the saved message; outcome is logged per recipient.
+      let techResult: any = null;
+      if (!isShared && notifyTechnicians && insertedMsg?.id) {
+        try { techResult = await notifyTechs(insertedMsg.id); } catch (e: any) { techResult = { ok: false, error: e?.message }; }
+      }
+      return { isShared, emailResult, statusApplied, techResult };
     },
     onSuccess: (result) => {
       setComment("");
@@ -689,7 +728,12 @@ export default function OrderFormDetailPage() {
       qc.invalidateQueries({ queryKey: ["order-form-messages", id] });
       qc.invalidateQueries({ queryKey: ["order-form-attachments", id] });
       const r = result as any;
-      if (!r?.isShared) toast.success("Internt notat lagret – ikke synlig for kunden");
+      setNotifyTechnicians(false);
+      if (r?.techResult) {
+        if (r.techResult.code === "no_assignee") toast.warning("Melding lagret, men ingen montør er tildelt – varsel kunne ikke adresseres");
+        else if (r.techResult.ok) toast.success("Melding lagret – e-post til montør akseptert av Microsoft");
+        else toast.warning("Melding lagret, men e-post til montør feilet", { description: r.techResult.error || (r.techResult.results || []).filter((x: any) => x.status !== "accepted").map((x: any) => `${x.name}: ${TECH_NOTIFY_LABEL[x.status] || x.status}`).join(", ") });
+      } else if (!r?.isShared) toast.success("Internt notat lagret – ikke synlig for kunden");
       else if (r.emailResult?.attempted && r.emailResult.sent) toast.success(r.statusApplied ? "Status «Venter kunde» satt – e-post akseptert av Microsoft" : "Melding delt – e-post akseptert av Microsoft");
       else if (r.emailResult?.attempted) toast.warning("Melding delt på sporingssiden, men e-post feilet", { description: r.emailResult.error });
       else toast.success("Melding delt på sporingssiden (uten e-post)");
@@ -1875,7 +1919,34 @@ export default function OrderFormDetailPage() {
                             Intern
                           </Badge>
                         )}
+                        {m.notify_technicians && (
+                          <Badge variant="outline" className="text-[9px] mb-1 ml-1 bg-sky-50 text-sky-700 border-sky-200">Til montør</Badge>
+                        )}
                         {m.body && <p className="whitespace-pre-wrap">{m.body}</p>}
+                        {m.notify_technicians && (() => {
+                          const rows = (techNotifications as any[]).filter((n) => n.message_id === m.id);
+                          return (
+                            <div className="mt-1 space-y-0.5" data-testid="tech-notify-status">
+                              {rows.length === 0 && (
+                                <div className="flex items-center gap-2 text-[10px] text-amber-700">
+                                  Montørvarsel ikke registrert
+                                  <Button size="sm" variant="outline" className="h-5 text-[10px] px-1.5" onClick={() => notifyTechs(m.id)}>Send nå</Button>
+                                </div>
+                              )}
+                              {rows.map((n) => (
+                                <div key={n.id} className={`flex items-center gap-2 text-[10px] ${n.status === "accepted" ? "text-muted-foreground" : "text-amber-700"}`}>
+                                  <span>{n.technician_id ? techName(n.technician_id) : "Montør"}: {TECH_NOTIFY_LABEL[n.status] || n.status}{n.reason && n.status !== "accepted" ? ` (${n.reason})` : ""}</span>
+                                  {techNotifyRetryable(n.status) && n.technician_id && (
+                                    <Button size="sm" variant="outline" className="h-5 text-[10px] px-1.5" onClick={() => notifyTechs(m.id, n.technician_id)}>Prøv igjen</Button>
+                                  )}
+                                  {n.status === "no_assignee" && (
+                                    <Button size="sm" variant="outline" className="h-5 text-[10px] px-1.5" disabled={(assignedTechs as any[]).length === 0} onClick={() => notifyTechs(m.id)}>Send til tildelt montør</Button>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        })()}
                         {(() => {
                           const msgAtts = attachmentsByMessage.get(m.id);
                           if (!msgAtts || msgAtts.length === 0) return null;
@@ -2152,6 +2223,19 @@ export default function OrderFormDetailPage() {
                       ? "Kun synlig for interne brukere med tilgang til bestillingen."
                       : "Synlig for bestiller på sporingssiden og for alle interne."}
                   </p>
+                  {commentVisibility === "internal" && (
+                    <label className="mt-2 flex items-start gap-2 p-2 rounded-md border border-border cursor-pointer select-none" data-testid="notify-technicians">
+                      <Checkbox checked={notifyTechnicians} onCheckedChange={(c) => setNotifyTechnicians(!!c)} className="h-4 w-4 mt-0.5" />
+                      <span className="text-xs">
+                        <span className="font-medium">Til tildelt montør (e-post)</span>
+                        <span className="block text-[10px] text-muted-foreground">
+                          {(assignedTechs as any[]).length > 0
+                            ? `Sendes til ${(assignedTechs as any[]).map((t) => t.name).join(", ")}. Ikke synlig for kunden.`
+                            : "Ingen montør er tildelt jobben ennå – meldingen lagres, men kan ikke varsles."}
+                        </span>
+                      </span>
+                    </label>
+                  )}
                   {commentVisibility === "shared" && effectiveStatus !== "waiting_customer" && (
                     <label className="mt-2 flex items-start gap-2 p-2 rounded-md border border-border cursor-pointer select-none">
                       <Checkbox
@@ -2232,7 +2316,7 @@ export default function OrderFormDetailPage() {
                     {addComment.isPending
                       ? "Lagrer…"
                       : commentVisibility === "internal"
-                        ? "Lagre internt notat"
+                        ? notifyTechnicians ? "Lagre og send til montør" : "Lagre internt notat"
                         : pendingWaitingCustomer
                           ? "Send til kunde og sett «Venter kunde»"
                           : "Send til kunde"}

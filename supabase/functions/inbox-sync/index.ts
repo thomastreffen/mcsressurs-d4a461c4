@@ -868,6 +868,12 @@ async function createOrderMessageFromInbound(
   fromEmail: string,
   admin: any,
 ): Promise<string | null> {
+  // Hub's own «Ny bestilling: BST-…» notification is not a customer reply.
+  // Storing it made a copy of the order appear as a «MCS Service» chat message.
+  if (/^\s*Ny bestilling:\s*BST-\d+/i.test(String(msg.subject || "")) || /^\s*Ny bestilling:\s*BST-\d+/i.test(String(bodyText || ""))) {
+    dbg(`Skipped order notification echo for ${match.submissionId}`);
+    return null;
+  }
   // Idempotency: check if we've already processed this internet_message_id
   const inetId = msg.internetMessageId;
   if (inetId) {

@@ -14,6 +14,8 @@ interface MessageLike {
   sender_type?: string | null;
   sender_name?: string | null;
   sender_user_id?: string | null;
+  sender_role?: string | null;
+  sender_company_name?: string | null;
   source?: string | null;
   message_type?: string | null;
   body?: string | null;
@@ -54,6 +56,9 @@ export function resolveSenderKind(
   const name = message.sender_name || "";
 
   if (type === "system") return "system";
+  // Server-resolved role wins: a signed-in requester is still the requester.
+  if (message.sender_role === "requester" || message.sender_role === "signed_in_other") return "customer";
+  if (message.sender_role === "internal") return "internal";
 
   // Loopback case: stored as "customer" but actually from MCS service mailbox.
   // Treat such senders as internal so we never show them as "Du".
@@ -94,13 +99,13 @@ export function getMessageSenderLabel(
     return "Automatisk melding";
   }
 
+  const company = (message.sender_company_name || "").trim();
+  const withCompany = (n: string) => (company && !normalize(n).includes(normalize(company)) ? `${n}, ${company}` : n);
+
   if (kind === "internal") {
-    if (context === "customer") {
-      // Don't expose loopback / mailbox names like "MCS Service - Postkontor"
-      if (looksLikeInternalSender(name)) return "MCS Service";
-      return name || "MCS Service";
-    }
-    return name || "MCS Service";
+    // A real person is always named; only mailbox loopbacks fall back to the company label.
+    if (name && !looksLikeInternalSender(name)) return withCompany(name);
+    return "MCS Service";
   }
 
   // Customer
@@ -110,5 +115,5 @@ export function getMessageSenderLabel(
     if (submitter && normalize(submitter) === normalize(name)) return "Du";
     return name || submitter || "Bestiller";
   }
-  return name || submission?.submitter_name || "Bestiller";
+  return withCompany(name || submission?.submitter_name || "Bestiller");
 }

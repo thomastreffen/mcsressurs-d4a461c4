@@ -2,7 +2,8 @@
 // tracking page (/bestilling/status/:token). Frontend cannot dictate
 // sender_type/sender_name — those are resolved here based on the JWT.
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { resolveTrackingSender } from "../_shared/order-sender-identity.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -20,6 +21,7 @@ interface Body {
   body?: string;
   has_attachments?: boolean;
   client_request_id?: string;
+  action?: "identity" | "send";
 }
 
 function json(status: number, payload: unknown) {
@@ -45,7 +47,7 @@ Deno.serve(async (req) => {
   const hasAttachments = !!payload.has_attachments;
 
   if (!token) return json(400, { error: "tracking_token kreves" });
-  if (!body && !hasAttachments) {
+  if (payload.action !== "identity" && !body && !hasAttachments) {
     return json(400, { error: "Melding kan ikke være tom" });
   }
   if (body.length > 8000) {
@@ -74,79 +76,43 @@ Deno.serve(async (req) => {
     return json(409, { error: "Denne bestillingen er lukket" });
   }
 
-  // 2. Check authenticated user (optional)
+  // 2. Resolve identity from the verified session only.
   const authHeader = req.headers.get("Authorization");
-  let isInternal = false;
-  let internalUserId: string | null = null;
-  let internalName: string | null = null;
-  let internalEmail: string | null = null;
-
+  let authUserId: string | null = null, authEmail: string | null = null, personName: string | null = null;
+  let primaryCompany: { id: string; name: string | null } | null = null;
+  let hasAccess = false;
   if (authHeader?.startsWith("Bearer ") && authHeader !== `Bearer ${ANON_KEY}`) {
     try {
-      const userClient = createClient(SUPABASE_URL, ANON_KEY, {
-        global: { headers: { Authorization: authHeader } },
-        auth: { persistSession: false, autoRefreshToken: false },
-      });
-      const { data: userData, error: userErr } = await userClient.auth.getUser(
-        authHeader.replace("Bearer ", ""),
-      );
-      if (userErr) {
-        console.warn("auth_getuser_failed", userErr.message);
-      }
-      const uid = userData?.user?.id;
+      const userClient = createClient(SUPABASE_URL, ANON_KEY, { global: { headers: { Authorization: authHeader } }, auth: { persistSession: false, autoRefreshToken: false } });
+      const { data: claims } = await userClient.auth.getClaims(authHeader.replace("Bearer ", ""));
+      const uid = (claims?.claims?.sub as string | undefined) || null;
       if (uid) {
-        // Authoritative internal check: must be active membership in submission's company,
-        // and must NOT be a customer_user role.
-        const { data: memberships } = await admin
-          .from("user_memberships")
-          .select("id, role_id, is_active")
-          .eq("user_id", uid)
-          .eq("is_active", true);
-
-        const hasInternalMembership = (memberships?.length ?? 0) > 0;
-
-        // Pull display name + role from auth metadata (cheap & reliable)
-        const { data: authUserRes } = await admin.auth.admin.getUserById(uid);
-        const meta = authUserRes?.user?.user_metadata || {};
-        const role = (meta.app_role as string | undefined) || "";
-        const isCustomerRole = role === "customer_user";
-
-        if (hasInternalMembership && !isCustomerRole) {
-          isInternal = true;
-          internalUserId = uid;
-          internalEmail = authUserRes?.user?.email || null;
-
-          // Prefer people.full_name via user_accounts
-          const { data: ua } = await admin
-            .from("user_accounts")
-            .select("person:people(full_name)")
-            .eq("auth_user_id", uid)
-            .eq("is_active", true)
-            .maybeSingle();
-          internalName =
-            // deno-lint-ignore no-explicit-any
-            (ua as any)?.person?.full_name ||
-            (meta.full_name as string | undefined) ||
-            internalEmail ||
-            "MCS Service";
+        authUserId = uid;
+        authEmail = (claims?.claims?.email as string | undefined) || null;
+        const { data: ua } = await admin.from("user_accounts").select("person_id, person:people(full_name,email)").eq("auth_user_id", uid).eq("is_active", true).maybeSingle();
+        // deno-lint-ignore no-explicit-any
+        personName = (ua as any)?.person?.full_name || null;
+        if (ua?.person_id) {
+          const { data: emp } = await admin.from("employment_profiles").select("company_id,is_primary,company:internal_companies(name)").eq("person_id", ua.person_id).is("archived_at", null).order("is_primary", { ascending: false }).limit(1).maybeSingle();
+          // deno-lint-ignore no-explicit-any
+          if (emp) primaryCompany = { id: emp.company_id, name: (emp as any).company?.name ?? null };
         }
+        const { data: access } = await admin.rpc("user_has_company_access", { _auth_user_id: uid, _company_id: submission.company_id });
+        hasAccess = access === true;
       }
     } catch (e) {
-      // If anything goes wrong with auth, fall back to anonymous customer.
       console.warn("auth_resolve_failed", (e as Error).message);
     }
   }
-
-  // 3. Build sender fields server-side
-  const senderType = isInternal ? "internal" : "customer";
-  const senderName = isInternal
-    ? (internalName || "MCS Service")
-    : (submission.submitter_name ||
-       submission.notification_recipient_name ||
-       "Bestiller");
-  const source = isInternal
-    ? "public_tracking_internal"
-    : "public_tracking_customer";
+  const who = resolveTrackingSender({ authUserId, authEmail, personName, primaryCompany, hasSubmissionCompanyAccess: hasAccess, submission });
+  if (payload.action === "identity") {
+    return json(200, { ok: true, role: who.role, sender_name: who.senderName, company_name: who.companyName, audience_note: who.audienceNote });
+  }
+  const isInternal = who.senderType === "internal";
+  const internalUserId = who.senderUserId;
+  const senderType = who.senderType;
+  const senderName = who.senderName;
+  const source = who.source;
 
   const clientRequestId = (payload.client_request_id || "").trim() || null;
 
@@ -175,7 +141,10 @@ Deno.serve(async (req) => {
     .insert({
       submission_id: submission.id,
       sender_type: senderType,
-      sender_user_id: isInternal ? internalUserId : null,
+      sender_user_id: internalUserId,
+      sender_company_id: who.companyId,
+      sender_company_name: who.companyName,
+      sender_role: who.role,
       sender_name: senderName,
       message_type: "message",
       body: body || "(Vedlegg sendt)",
@@ -228,6 +197,12 @@ Deno.serve(async (req) => {
       created_by: isInternal ? internalUserId : null,
     });
   }
+  // Audit: who actually wrote, as resolved by the server.
+  await admin.from("order_form_activity_log").insert({
+    submission_id: submission.id,
+    event_type: "tracking_message_sent",
+    payload: { message_id: inserted.id, sender_role: who.role, sender_user_id: who.senderUserId, sender_name: who.senderName, sender_company: who.companyName },
+  });
 
   // 6. Update submission timestamps
   const nowIso = new Date().toISOString();

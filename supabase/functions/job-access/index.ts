@@ -88,6 +88,8 @@ Deno.serve(async req => {
     const detailsError = assignedResult.error ?? approvalResult.error ?? blockResult.error;
     if (detailsError) return failed(detailsError.code ?? "assignment_details");
     const assigned = assignedResult.data, approvals = approvalResult.data, blocks = blockResult.data;
-    return json({ brief: buildOperationalJobBrief({ event, orderSummary: order?.summary as Record<string, unknown> | null, orderValues: values }), status: event.status, start: assignment?.start_at ?? event.start_time, end: assignment?.end_at ?? event.end_time, ...assignmentInfo(uid, (assigned ?? []) as any, approvals ?? [], blocks ?? []), files: files.map(f => ({ key: f.key, name: f.name, available: !!f.location })) });
+    // Messages explicitly addressed to technicians on this job's order; never internal notes or customer chat.
+    const { data: techMessages } = order ? await admin.from("order_form_messages").select("id,sender_name,sender_company_name,body,created_at").eq("submission_id", orderId).eq("notify_technicians", true).order("created_at", { ascending: true }).limit(50) : { data: [] };
+    return json({ brief: buildOperationalJobBrief({ event, orderSummary: order?.summary as Record<string, unknown> | null, orderValues: values }), status: event.status, start: assignment?.start_at ?? event.start_time, end: assignment?.end_at ?? event.end_time, ...assignmentInfo(uid, (assigned ?? []) as any, approvals ?? [], blocks ?? []), files: files.map(f => ({ key: f.key, name: f.name, available: !!f.location })), messages: (techMessages ?? []).map((m: any) => ({ id: m.id, from: m.sender_company_name ? `${m.sender_name}, ${m.sender_company_name}` : m.sender_name, body: m.body, at: m.created_at })) });
   } catch { return failed("unexpected"); }
 });
