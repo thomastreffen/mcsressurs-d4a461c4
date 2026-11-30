@@ -960,6 +960,20 @@
       "when": 1796034714889,
       "tag": "0136_order_message_identity_and_technician_notify",
       "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1796040653737,
+      "tag": "0137_order_participants_auto_sync",
+      "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1796040693998,
+      "tag": "0138_order_participants_no_intake_fallback",
+      "breakpoints": true
     }
   ]
 }

@@ -210,6 +210,7 @@ export function ConversationParticipantsCard({ submissionId, companyId, latestMe
       qc.invalidateQueries({ queryKey: ["conversation-participants", submissionId] });
       toast.success("Deltaker fjernet");
     },
+    onError: (err: any) => toast.error(err.message || "Kunne ikke fjerne deltaker"),
   });
 
   const filteredUsers = internalUsers.filter(
@@ -224,6 +225,17 @@ export function ConversationParticipantsCard({ submissionId, companyId, latestMe
       !participants.some((p) => p.technician_id === t.id),
   );
 
+  const autoRoles = (p: ConversationParticipant): string[] => ((p as any).auto_roles as string[] | undefined) ?? [];
+  const roleNames = (p: ConversationParticipant) => {
+    const map: Record<string, string> = { bestiller: "Bestiller", saksansvarlig: "Saksansvarlig", montor: "Montør" };
+    const auto = autoRoles(p).map((r) => map[r] ?? r);
+    if (auto.length) return auto.join(" · ");
+    if (p.role_label === "Bestiller") return "Bestiller";
+    if (p.role_label === "Ansvarlig") return "Saksansvarlig";
+    if (p.role_label === "Montør") return "Montør";
+    return "Øvrig";
+  };
+  const hasResponsible = participants.some((p) => autoRoles(p).includes("saksansvarlig"));
   const roleIcon = (p: ConversationParticipant) => {
     const Icon = ROLE_ICONS[p.role_label || ""] || User;
     return <Icon className="h-3 w-3 shrink-0 text-muted-foreground" />;
@@ -241,6 +253,11 @@ export function ConversationParticipantsCard({ submissionId, companyId, latestMe
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-2">
+        {!hasResponsible && (
+          <p className="text-[11px] rounded-md border border-amber-200 bg-amber-50 text-amber-800 px-2 py-1">
+            Ingen saksansvarlig tildelt – velg ansvarlig på bestillingen, så legges personen til automatisk.
+          </p>
+        )}
         {participants.length === 0 && (
           <p className="text-xs text-muted-foreground">Ingen deltakere ennå</p>
         )}
@@ -253,8 +270,14 @@ export function ConversationParticipantsCard({ submissionId, companyId, latestMe
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-medium truncate">{p.display_name || p.name}</p>
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  {p.role_label && (
-                    <span className="text-[10px] text-muted-foreground">{p.role_label}</span>
+                  <span className="text-[10px] text-muted-foreground">{roleNames(p)}</span>
+                  <span className="text-[10px] text-muted-foreground">
+                    · {autoRoles(p).length ? "Automatisk" : "Lagt til manuelt"}
+                  </span>
+                  {p.receives_notifications && (
+                    <span title="Mottar meldinger adressert til denne rollen">
+                      <Bell className="h-2.5 w-2.5 text-muted-foreground" />
+                    </span>
                   )}
                   <span
                     className={cn(
@@ -274,6 +297,9 @@ export function ConversationParticipantsCard({ submissionId, companyId, latestMe
                 </div>
               </div>
               {typeBadge(p)}
+              {autoRoles(p).length ? (
+                <span className="text-[9px] text-muted-foreground" title="Styres av tildeling i Ressursplan / saksansvarlig">auto</span>
+              ) : (
               <button
                 onClick={() => removeParticipant.mutate(p.id)}
                 className="opacity-0 group-hover:opacity-100 transition-opacity"
@@ -281,6 +307,7 @@ export function ConversationParticipantsCard({ submissionId, companyId, latestMe
               >
                 <X className="h-3 w-3 text-muted-foreground hover:text-destructive" />
               </button>
+              )}
             </div>
           );
         })}

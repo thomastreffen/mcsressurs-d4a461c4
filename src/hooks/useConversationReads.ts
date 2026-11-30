@@ -18,6 +18,9 @@ export interface ConversationParticipant {
   last_seen_at: string | null;
   last_seen_message_id: string | null;
   created_at: string;
+  receives_notifications?: boolean;
+  auto_roles?: string[];
+  added_source?: string;
 }
 
 export interface MessageRead {

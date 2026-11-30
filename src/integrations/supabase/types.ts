@@ -14905,6 +14905,8 @@ export type Database = {
         Row: {
           added_at: string
           added_by: string | null
+          added_source: string
+          auto_roles: string[]
           can_reply: boolean
           created_at: string
           created_by: string | null
@@ -14920,6 +14922,8 @@ export type Database = {
           participant_type: string
           phone: string | null
           receives_notifications: boolean
+          removed_at: string | null
+          removed_by: string | null
           role_label: string | null
           submission_id: string
           technician_id: string | null
@@ -14929,6 +14933,8 @@ export type Database = {
         Insert: {
           added_at?: string
           added_by?: string | null
+          added_source?: string
+          auto_roles?: string[]
           can_reply?: boolean
           created_at?: string
           created_by?: string | null
@@ -14944,6 +14950,8 @@ export type Database = {
           participant_type?: string
           phone?: string | null
           receives_notifications?: boolean
+          removed_at?: string | null
+          removed_by?: string | null
           role_label?: string | null
           submission_id: string
           technician_id?: string | null
@@ -14953,6 +14961,8 @@ export type Database = {
         Update: {
           added_at?: string
           added_by?: string | null
+          added_source?: string
+          auto_roles?: string[]
           can_reply?: boolean
           created_at?: string
           created_by?: string | null
@@ -14968,6 +14978,8 @@ export type Database = {
           participant_type?: string
           phone?: string | null
           receives_notifications?: boolean
+          removed_at?: string | null
+          removed_by?: string | null
           role_label?: string | null
           submission_id?: string
           technician_id?: string | null
@@ -20078,6 +20090,21 @@ export type Database = {
         Returns: string
       }
       _notif_admin_user_ids: { Args: never; Returns: string[] }
+      _ofp_apply_auto: {
+        Args: {
+          _email: string
+          _label: string
+          _name: string
+          _role: string
+          _shared: boolean
+          _sid: string
+          _tid: string
+          _type: string
+          _uid: string
+        }
+        Returns: undefined
+      }
+      _ofp_safe_sync: { Args: { _sid: string }; Returns: undefined }
       _register_actor: { Args: never; Returns: string }
       account_auth_user: { Args: { _account: string }; Returns: string }
       activate_central_calendar: {
@@ -21778,6 +21805,7 @@ export type Database = {
         }[]
       }
       sweep_orphan_schedule_blocks: { Args: never; Returns: Json }
+      sync_order_participants: { Args: { _sid: string }; Returns: undefined }
       task_company_id: { Args: { _id: string }; Returns: string }
       technician_module_access: {
         Args: { _level?: string; _technician_user: string; _uid: string }

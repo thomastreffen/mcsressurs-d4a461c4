@@ -92,6 +92,11 @@ Deno.serve(async (req) => {
       return json({ skipped: true, reason: "not_internal_user" });
     }
 
+    // Technician messages are mailed only by order-message-technician-notify.
+    if (message.notify_technicians && participant.technician_id) {
+      return json({ skipped: true, reason: "handled_by_technician_notify" });
+    }
+
     if (!participant.receives_notifications) {
       console.log("SKIP_NOTIFICATIONS_OFF", { participant_id: participant.id });
       return json({ skipped: true, reason: "notifications_off" });
