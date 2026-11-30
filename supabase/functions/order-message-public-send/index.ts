@@ -4,6 +4,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { resolveTrackingSender } from "../_shared/order-sender-identity.ts";
+import { resolveTrackingAudience } from "../_shared/tracking-audience.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -22,6 +23,7 @@ interface Body {
   has_attachments?: boolean;
   client_request_id?: string;
   action?: "identity" | "send";
+  audience?: string;
 }
 
 function json(status: number, payload: unknown) {
@@ -106,13 +108,29 @@ Deno.serve(async (req) => {
   }
   const who = resolveTrackingSender({ authUserId, authEmail, personName, primaryCompany, hasSubmissionCompanyAccess: hasAccess, submission });
   if (payload.action === "identity") {
-    return json(200, { ok: true, role: who.role, sender_name: who.senderName, company_name: who.companyName, audience_note: who.audienceNote });
+    // Assigned technicians are only revealed to verified internal senders.
+    let technicians: { id: string; name: string | null; has_email: boolean }[] | null = null;
+    if (who.senderType === "internal") {
+      const { data: evs } = await admin.from("events").select("id")
+        .or(`source_order_form_id.eq.${submission.id}${submission.linked_event_id ? `,id.eq.${submission.linked_event_id}` : ""}`)
+        .eq("company_id", submission.company_id).is("deleted_at", null);
+      const ids = (evs ?? []).map((e: { id: string }) => e.id);
+      const { data: rows } = ids.length
+        ? await admin.from("event_technicians").select("technician:technicians(id,name,email)").in("event_id", ids)
+        : { data: [] };
+      const seen = new Map<string, { id: string; name: string | null; has_email: boolean }>();
+      // deno-lint-ignore no-explicit-any
+      for (const r of (rows ?? []) as any[]) if (r.technician && !seen.has(r.technician.id)) seen.set(r.technician.id, { id: r.technician.id, name: r.technician.name, has_email: !!r.technician.email });
+      technicians = [...seen.values()];
+    }
+    return json(200, { ok: true, role: who.role, sender_name: who.senderName, company_name: who.companyName, audience_note: who.audienceNote, technicians });
   }
   const isInternal = who.senderType === "internal";
   const internalUserId = who.senderUserId;
   const senderType = who.senderType;
   const senderName = who.senderName;
   const source = who.source;
+  const aud = resolveTrackingAudience(payload.audience, isInternal);
 
   const clientRequestId = (payload.client_request_id || "").trim() || null;
 
@@ -148,9 +166,11 @@ Deno.serve(async (req) => {
       sender_name: senderName,
       message_type: "message",
       body: body || "(Vedlegg sendt)",
-      is_visible_to_customer: true,
+      is_visible_to_customer: aud.is_visible_to_customer,
       requires_reply: false,
-      visibility: "shared",
+      visibility: aud.visibility,
+      notify_technicians: aud.notify_technicians,
+      email_notification_sent: false,
       source,
       client_request_id: clientRequestId,
     })
@@ -191,7 +211,7 @@ Deno.serve(async (req) => {
       submission_id: submission.id,
       body,
       comment_type: isInternal ? "internal_note" : "customer_reply",
-      visibility: "shared",
+      visibility: aud.visibility,
       is_customer_reply: !isInternal,
       author_name: senderName,
       created_by: isInternal ? internalUserId : null,
@@ -201,7 +221,7 @@ Deno.serve(async (req) => {
   await admin.from("order_form_activity_log").insert({
     submission_id: submission.id,
     event_type: "tracking_message_sent",
-    payload: { message_id: inserted.id, sender_role: who.role, sender_user_id: who.senderUserId, sender_name: who.senderName, sender_company: who.companyName },
+    payload: { message_id: inserted.id, sender_role: who.role, sender_user_id: who.senderUserId, sender_name: who.senderName, sender_company: who.companyName, audience: aud.audience },
   });
 
   // 6. Update submission timestamps
@@ -209,7 +229,7 @@ Deno.serve(async (req) => {
   // deno-lint-ignore no-explicit-any
   const updates: any = { last_activity_at: nowIso };
   if (isInternal) {
-    updates.last_admin_message_at = nowIso;
+    if (aud.audience === "customer") updates.last_admin_message_at = nowIso;
   } else {
     updates.last_customer_message_at = nowIso;
     updates.customer_last_reply_at = nowIso;
@@ -225,5 +245,6 @@ Deno.serve(async (req) => {
     message: inserted,
     sender_type: senderType,
     is_internal: isInternal,
+    audience: aud.audience,
   });
 });

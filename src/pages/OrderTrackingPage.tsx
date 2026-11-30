@@ -424,10 +424,13 @@ export default function OrderTrackingPage() {
     enabled: !!token && !!user,
     queryFn: async () => {
       const { data } = await supabase.functions.invoke("order-message-public-send", { body: { tracking_token: token, action: "identity" } });
-      return (data as any)?.ok ? (data as { role: string; sender_name: string; company_name: string | null; audience_note: string }) : null;
+      return (data as any)?.ok ? (data as { role: string; sender_name: string; company_name: string | null; audience_note: string; technicians?: { id: string; name: string | null; has_email: boolean }[] | null }) : null;
     },
   });
   const isInternalViewer = senderIdentity?.role === "internal";
+  const [audience, setAudience] = useState<"customer" | "technicians" | "internal">("customer");
+  const effectiveAudience = isInternalViewer ? audience : "customer";
+  const assignedTechs = senderIdentity?.technicians ?? [];
   const [replyText, setReplyText] = useState("");
   const [replyFiles, setReplyFiles] = useState<File[]>([]);
   const [replyFileNames, setReplyFileNames] = useState<Record<number, string>>({});
@@ -584,6 +587,7 @@ export default function OrderTrackingPage() {
             body: replyText.trim(),
             has_attachments: replyFiles.length > 0,
             client_request_id: clientRequestId,
+            audience: effectiveAudience,
           },
         },
       );
@@ -627,6 +631,18 @@ export default function OrderTrackingPage() {
           console.error("[OrderTracking] attachment insert failed", { path, error: insErr });
           toast.error(`Kunne ikke registrere ${file.name}: ${insErr.message}`);
         }
+      }
+
+      // Internal-only / technician messages: no customer-side side effects.
+      if (isInternalViewer && effectiveAudience !== "customer") {
+        if (effectiveAudience === "technicians" && newMessageId) {
+          const { data: n, error: nErr } = await supabase.functions.invoke("order-message-technician-notify", { body: { message_id: newMessageId } });
+          const res = (n as any)?.results as { name: string | null; status: string }[] | undefined;
+          if (nErr) toast.error("Meldingen er lagret, men e-post til montør feilet. Se status i bestillingen i Hub.");
+          else if ((n as any)?.code === "no_assignee") toast.warning("Meldingen er lagret internt, men ingen montør er tildelt – ingen e-post sendt.");
+          else if (res?.length) toast.success(`Montørvarsel: ${res.map((r) => `${r.name ?? "Montør"} (${r.status === "accepted" ? "sendt" : r.status === "skipped_self" ? "deg selv – ikke sendt" : r.status})`).join(", ")}`);
+        }
+        return { internalOnly: true } as any;
       }
 
       const wasOpenRequest = !!openRequest;
@@ -685,7 +701,7 @@ export default function OrderTrackingPage() {
         } as any);
       }
     },
-    onSuccess: () => {
+    onSuccess: (r: any) => {
       setReplyText("");
       setReplyFiles([]);
       setReplyFileNames({});
@@ -694,7 +710,7 @@ export default function OrderTrackingPage() {
       qc.invalidateQueries({ queryKey: ["tracking-attachments", token] });
       qc.invalidateQueries({ queryKey: ["tracking-timeline", token] });
       qc.invalidateQueries({ queryKey: ["tracking", token] });
-      toast.success("Svaret ditt er sendt!");
+      toast.success(r?.internalOnly ? "Lagret internt i bestillingen i Hub – ikke synlig her for bestiller." : "Svaret ditt er sendt!");
     },
     onError: () => {
       toast.error("Kunne ikke sende svaret. Prøv igjen.");
@@ -1224,11 +1240,34 @@ export default function OrderTrackingPage() {
               {/* Reply input */}
               {!isClosed && (
                 <div className="space-y-3 pt-4 border-t border-border/60">
+                  {isInternalViewer && (
+                    <div className="space-y-2" data-testid="tracking-audience-picker">
+                      <p className="text-xs font-medium text-foreground">Hvem skriver du til?</p>
+                      <div role="radiogroup" aria-label="Mottaker" className="grid gap-2 sm:grid-cols-3">
+                        {([
+                          { v: "customer", label: "Til bestiller", hint: "Synlig på sporingssiden" },
+                          { v: "technicians", label: "Til tildelt montør", hint: assignedTechs.length ? assignedTechs.map((t) => t.name ?? "Montør").join(", ") : "Ingen montør tildelt" },
+                          { v: "internal", label: "Kun internt", hint: "Aldri synlig for bestiller" },
+                        ] as const).map((o) => (
+                          <button key={o.v} type="button" role="radio" aria-checked={audience === o.v} onClick={() => setAudience(o.v)}
+                            className={`min-h-11 rounded-lg border px-3 py-2 text-left text-sm transition-colors ${audience === o.v ? "border-primary bg-primary/10" : "border-border hover:bg-muted"}`}>
+                            <span className="block font-medium">{o.label}</span>
+                            <span className="block text-xs text-muted-foreground">{o.hint}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   {senderIdentity && (
                     <div className="rounded-lg border border-amber-300/60 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800/60 px-3 py-2 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2" data-testid="tracking-sender-identity">
                       <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
                       <span>
-                        Sendes som <strong>{senderIdentity.sender_name}{senderIdentity.company_name ? `, ${senderIdentity.company_name}` : ""}</strong>. {senderIdentity.audience_note}
+                        Sendes som <strong>{senderIdentity.sender_name}{senderIdentity.company_name ? `, ${senderIdentity.company_name}` : ""}</strong>.{" "}
+                        {!isInternalViewer ? senderIdentity.audience_note
+                          : effectiveAudience === "customer" ? "Synlig for bestiller på sporingssiden."
+                          : effectiveAudience === "internal" ? "Kun internt – vises ikke for bestiller og sendes ikke til montør."
+                          : assignedTechs.length ? `Intern melding – e-post til ${assignedTechs.map((t) => t.name ?? "montør").join(", ")}${assignedTechs.some((t) => !t.has_email) ? " (noen mangler e-postadresse)" : ""}. Vises ikke for bestiller.`
+                          : "Ingen montør tildelt – meldingen lagres internt uten e-post, og vises som uadressert i Hub."}
                       </span>
                     </div>
                   )}
@@ -1238,7 +1277,7 @@ export default function OrderTrackingPage() {
                     onChange={(e) => setReplyText(e.target.value)}
                     placeholder={
                       isInternalViewer
-                        ? "Skriv en melding til bestiller med ditt eget navn..."
+                        ? effectiveAudience === "customer" ? "Skriv en melding til bestiller med ditt eget navn..." : effectiveAudience === "technicians" ? "Skriv beskjed til montør..." : "Skriv et internt notat..."
                         : openRequest ? "Skriv svaret ditt her..." : "Skriv en melding til oss..."
                     }
                     rows={3}

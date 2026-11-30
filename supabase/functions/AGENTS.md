@@ -31,3 +31,4 @@
 - Unplanning deletion resolves exact removed-day links and uses the recipient's delegated token; central links require their dedicated gate, and old retries require explicit event confirmation. Why: no mail-app fallback, wrong-day deletion or deployment-triggered writes.
 
 - Central calendar pilot activation, lifecycle and smoke-test rules live in `supabase/functions/job-outlook-app-pilot/AGENTS.md`.
+- Tracking-page messages: only a server-verified internal sender may set `audience` (customer/technicians/internal) via `_shared/tracking-audience.ts` in order-message-public-send; non-customer audiences are stored hidden (is_visible_to_customer=false) and technician mail reuses order-message-technician-notify. Why: one message pipeline, no client-forged exposure.
