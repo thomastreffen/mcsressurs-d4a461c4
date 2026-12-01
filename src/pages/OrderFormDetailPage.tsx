@@ -215,14 +215,14 @@ export default function OrderFormDetailPage() {
     queryKey: ["order-tech-notifications", id],
     enabled: !!id,
     queryFn: async () => {
-      const { data } = await (supabase as any).from("order_message_technician_notifications").select("id,message_id,technician_id,status,reason,created_at,finished_at").eq("submission_id", id!);
+      const { data } = await (supabase as any).from("order_message_technician_notifications").select("id,message_id,technician_id,participant_id,status,reason,created_at,finished_at,participant:order_form_participants(name)").eq("submission_id", id!);
       return (data || []) as any[];
     },
   });
   const techName = (tid: string | null) => (assignedTechs as any[]).find((t) => t.id === tid)?.name || "Montør";
 
-  const notifyTechs = async (messageId: string, retryTechnicianId?: string) => {
-    const { data, error } = await supabase.functions.invoke("order-message-technician-notify", { body: { message_id: messageId, ...(retryTechnicianId ? { retry_technician_id: retryTechnicianId } : {}) } });
+  const notifyTechs = async (messageId: string, retryTechnicianId?: string, retryParticipantId?: string) => {
+    const { data, error } = await supabase.functions.invoke("order-message-technician-notify", { body: { message_id: messageId, ...(retryTechnicianId ? { retry_technician_id: retryTechnicianId } : {}), ...(retryParticipantId ? {retry_participant_id:retryParticipantId} : {}) } });
     qc.invalidateQueries({ queryKey: ["order-tech-notifications", id] });
     if (error) return { ok: false, error: error.message };
     return data as { ok: boolean; code?: string; results?: { status: string; name: string | null; reason?: string | null }[] };
@@ -1923,23 +1923,23 @@ export default function OrderFormDetailPage() {
                           <Badge variant="outline" className="text-[9px] mb-1 ml-1 bg-sky-50 text-sky-700 border-sky-200">Til montør</Badge>
                         )}
                         {m.body && <p className="whitespace-pre-wrap">{m.body}</p>}
-                        {m.notify_technicians && (() => {
+                        {(m.notify_technicians || Array.isArray(m.recipient_participant_ids)) && (() => {
                           const rows = (techNotifications as any[]).filter((n) => n.message_id === m.id);
                           return (
                             <div className="mt-1 space-y-0.5" data-testid="tech-notify-status">
                               {rows.length === 0 && (
                                 <div className="flex items-center gap-2 text-[10px] text-amber-700">
-                                  Montørvarsel ikke registrert
+                                  Leveringsstatus ikke registrert
                                   <Button size="sm" variant="outline" className="h-5 text-[10px] px-1.5" onClick={() => notifyTechs(m.id)}>Send nå</Button>
                                 </div>
                               )}
                               {rows.map((n) => (
                                 <div key={n.id} className={`flex items-center gap-2 text-[10px] ${n.status === "accepted" ? "text-muted-foreground" : "text-amber-700"}`}>
-                                  <span>{n.technician_id ? techName(n.technician_id) : "Montør"}: {TECH_NOTIFY_LABEL[n.status] || n.status}{n.reason && n.status !== "accepted" ? ` (${n.reason})` : ""}</span>
-                                  {techNotifyRetryable(n.status) && n.technician_id && (
-                                    <Button size="sm" variant="outline" className="h-5 text-[10px] px-1.5" onClick={() => notifyTechs(m.id, n.technician_id)}>Prøv igjen</Button>
+                                  <span>{n.participant?.name || (n.technician_id ? techName(n.technician_id) : "Tildelte montører")}: {TECH_NOTIFY_LABEL[n.status] || n.status}{n.reason && n.status !== "accepted" ? ` (${n.reason})` : ""}</span>
+                                  {techNotifyRetryable(n.status) && (n.technician_id || n.participant_id) && (
+                                    <Button size="sm" variant="outline" className="h-5 text-[10px] px-1.5" onClick={() => notifyTechs(m.id, Array.isArray(m.recipient_participant_ids) ? undefined : n.technician_id, Array.isArray(m.recipient_participant_ids) ? n.participant_id : undefined)}>Prøv igjen</Button>
                                   )}
-                                  {n.status === "no_assignee" && (
+                                  {n.status === "no_assignee" && !Array.isArray(m.recipient_participant_ids) && (
                                     <Button size="sm" variant="outline" className="h-5 text-[10px] px-1.5" disabled={(assignedTechs as any[]).length === 0} onClick={() => notifyTechs(m.id)}>Send til tildelt montør</Button>
                                   )}
                                 </div>

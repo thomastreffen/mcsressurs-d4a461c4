@@ -14801,12 +14801,14 @@ export type Database = {
           body: string
           client_request_id: string | null
           created_at: string
+          customer_share_confirmed: boolean
           email_notification_sent: boolean
           email_notification_sent_at: string | null
           id: string
           is_visible_to_customer: boolean
           message_type: string
           notify_technicians: boolean
+          recipient_participant_ids: string[] | null
           replied_at: string | null
           requires_reply: boolean
           review_status: string | null
@@ -14828,12 +14830,14 @@ export type Database = {
           body: string
           client_request_id?: string | null
           created_at?: string
+          customer_share_confirmed?: boolean
           email_notification_sent?: boolean
           email_notification_sent_at?: string | null
           id?: string
           is_visible_to_customer?: boolean
           message_type?: string
           notify_technicians?: boolean
+          recipient_participant_ids?: string[] | null
           replied_at?: string | null
           requires_reply?: boolean
           review_status?: string | null
@@ -14855,12 +14859,14 @@ export type Database = {
           body?: string
           client_request_id?: string | null
           created_at?: string
+          customer_share_confirmed?: boolean
           email_notification_sent?: boolean
           email_notification_sent_at?: string | null
           id?: string
           is_visible_to_customer?: boolean
           message_type?: string
           notify_technicians?: boolean
+          recipient_participant_ids?: string[] | null
           replied_at?: string | null
           requires_reply?: boolean
           review_status?: string | null
@@ -15608,8 +15614,10 @@ export type Database = {
           graph_status: number | null
           id: string
           message_id: string
+          participant_id: string | null
           reason: string | null
           recipient_email: string | null
+          recipient_key: string | null
           status: string
           submission_id: string
           technician_id: string | null
@@ -15624,8 +15632,10 @@ export type Database = {
           graph_status?: number | null
           id?: string
           message_id: string
+          participant_id?: string | null
           reason?: string | null
           recipient_email?: string | null
+          recipient_key?: string | null
           status?: string
           submission_id: string
           technician_id?: string | null
@@ -15640,8 +15650,10 @@ export type Database = {
           graph_status?: number | null
           id?: string
           message_id?: string
+          participant_id?: string | null
           reason?: string | null
           recipient_email?: string | null
+          recipient_key?: string | null
           status?: string
           submission_id?: string
           technician_id?: string | null
@@ -15652,6 +15664,13 @@ export type Database = {
             columns: ["message_id"]
             isOneToOne: false
             referencedRelation: "order_form_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_message_technician_notifications_participant_id_fkey"
+            columns: ["participant_id"]
+            isOneToOne: false
+            referencedRelation: "order_form_participants"
             referencedColumns: ["id"]
           },
         ]
@@ -21000,12 +21019,14 @@ export type Database = {
           body: string
           client_request_id: string | null
           created_at: string
+          customer_share_confirmed: boolean
           email_notification_sent: boolean
           email_notification_sent_at: string | null
           id: string
           is_visible_to_customer: boolean
           message_type: string
           notify_technicians: boolean
+          recipient_participant_ids: string[] | null
           replied_at: string | null
           requires_reply: boolean
           review_status: string | null

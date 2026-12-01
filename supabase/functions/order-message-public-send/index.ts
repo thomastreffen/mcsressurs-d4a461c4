@@ -5,26 +5,21 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { resolveTrackingSender } from "../_shared/order-sender-identity.ts";
 import { resolveTrackingAudience } from "../_shared/tracking-audience.ts";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+import { resolveOrderRecipients } from "../_shared/order-recipient-selection.ts";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { z } from "npm:zod@3";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 
-interface Body {
-  tracking_token?: string;
-  body?: string;
-  has_attachments?: boolean;
-  client_request_id?: string;
-  action?: "identity" | "send";
-  audience?: string;
-}
+const Body = z.object({
+  tracking_token:z.string().min(1).max(200), body:z.string().max(8000).optional(),
+  has_attachments:z.boolean().optional(), client_request_id:z.string().uuid().optional(),
+  action:z.enum(["identity","send"]).optional(), audience:z.enum(["customer","technicians","internal"]).optional(),
+  recipients:z.object({customer:z.boolean(),technicians:z.boolean(),internal_participant_ids:z.array(z.string().uuid()).max(50)}).optional(),
+  customer_share_confirmed:z.boolean().optional(),
+});
 
 function json(status: number, payload: unknown) {
   return new Response(JSON.stringify(payload), {
@@ -37,12 +32,9 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json(405, { error: "Method not allowed" });
 
-  let payload: Body;
-  try {
-    payload = await req.json();
-  } catch {
-    return json(400, { error: "Invalid JSON body" });
-  }
+  const parsed = Body.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return json(400, { error: "Ugyldig melding eller mottakervalg", code:"invalid_input" });
+  const payload = parsed.data;
 
   const token = (payload.tracking_token || "").trim();
   const body = (payload.body || "").trim();
@@ -107,30 +99,34 @@ Deno.serve(async (req) => {
     }
   }
   const who = resolveTrackingSender({ authUserId, authEmail, personName, primaryCompany, hasSubmissionCompanyAccess: hasAccess, submission });
-  if (payload.action === "identity") {
-    // Assigned technicians are only revealed to verified internal senders.
-    let technicians: { id: string; name: string | null; has_email: boolean }[] | null = null;
-    if (who.senderType === "internal") {
-      const { data: evs } = await admin.from("events").select("id")
-        .or(`source_order_form_id.eq.${submission.id}${submission.linked_event_id ? `,id.eq.${submission.linked_event_id}` : ""}`)
-        .eq("company_id", submission.company_id).is("deleted_at", null);
-      const ids = (evs ?? []).map((e: { id: string }) => e.id);
-      const { data: rows } = ids.length
-        ? await admin.from("event_technicians").select("technician:technicians(id,name,email)").in("event_id", ids)
-        : { data: [] };
-      const seen = new Map<string, { id: string; name: string | null; has_email: boolean }>();
-      // deno-lint-ignore no-explicit-any
-      for (const r of (rows ?? []) as any[]) if (r.technician && !seen.has(r.technician.id)) seen.set(r.technician.id, { id: r.technician.id, name: r.technician.name, has_email: !!r.technician.email });
-      technicians = [...seen.values()];
-    }
-    return json(200, { ok: true, role: who.role, sender_name: who.senderName, company_name: who.companyName, audience_note: who.audienceNote, technicians });
+  let technicians: { id: string; name: string | null; has_email: boolean }[] = [];
+  let participants: any[] = [];
+  if (who.senderType === "internal") {
+    const {data: evs, error:evError} = await admin.from("events").select("id")
+      .or(`source_order_form_id.eq.${submission.id}${submission.linked_event_id ? `,id.eq.${submission.linked_event_id}` : ""}`)
+      .eq("company_id",submission.company_id).is("deleted_at",null);
+    if(evError) return json(503,{error:"Kunne ikke kontrollere tildelingene",code:"assignment_lookup_failed"});
+    const ids=(evs??[]).map(e=>e.id);
+    const {data: rows,error:techError}=ids.length ? await admin.from("event_technicians").select("technician:technicians(id,name,email)").in("event_id",ids) : {data:[],error:null};
+    const {data: ps,error:pError}=await admin.from("order_form_participants").select("id,name,participant_type,user_id,technician_id,email,is_active,auto_roles,receives_notifications").eq("submission_id",submission.id).eq("is_active",true);
+    if(techError||pError) return json(503,{error:"Kunne ikke kontrollere mottakerne",code:"recipient_lookup_failed"});
+    participants=ps??[];
+    const seen=new Map();
+    for(const row of rows??[]) { const t=(row as any).technician; if(t) seen.set(t.id,{id:t.id,name:t.name,has_email:!!t.email}); }
+    technicians=[...seen.values()];
+  }
+  if(payload.action==="identity") return json(200,{ok:true,role:who.role,sender_name:who.senderName,company_name:who.companyName,audience_note:who.audienceNote,technicians:who.senderType==="internal"?technicians:null,internal_participants:who.senderType==="internal"?participants.filter(p=>p.participant_type==="internal_user"&&!p.technician_id&&!p.auto_roles.includes("bestiller")&&p.user_id&&p.user_id!==who.senderUserId).map(p=>({id:p.id,name:p.name,has_email:!!p.email})):null});
+  let selected: ReturnType<typeof resolveOrderRecipients> | null = null;
+  if(payload.recipients) {
+    try {selected=resolveOrderRecipients(payload.recipients,participants,technicians.map(t=>t.id),who.senderType==="internal",payload.customer_share_confirmed===true);}
+    catch(e) {return json(403,{error:"Mottakervalg er ikke tillatt eller kundedeling er ikke bekreftet",code:(e as Error).message});}
   }
   const isInternal = who.senderType === "internal";
   const internalUserId = who.senderUserId;
   const senderType = who.senderType;
   const senderName = who.senderName;
   const source = who.source;
-  const aud = resolveTrackingAudience(payload.audience, isInternal);
+  const aud = selected ? { audience:selected.shared ? "customer" : "internal", is_visible_to_customer:selected.shared, visibility:selected.shared ? "shared" : "internal", notify_technicians:selected.notifyTechnicians } : resolveTrackingAudience(payload.audience, isInternal);
 
   const clientRequestId = (payload.client_request_id || "").trim() || null;
 
@@ -170,6 +166,7 @@ Deno.serve(async (req) => {
       requires_reply: false,
       visibility: aud.visibility,
       notify_technicians: aud.notify_technicians,
+      ...(selected ? {recipient_participant_ids:selected.ids,customer_share_confirmed:payload.customer_share_confirmed===true} : {}),
       email_notification_sent: false,
       source,
       client_request_id: clientRequestId,
@@ -221,7 +218,7 @@ Deno.serve(async (req) => {
   await admin.from("order_form_activity_log").insert({
     submission_id: submission.id,
     event_type: "tracking_message_sent",
-    payload: { message_id: inserted.id, sender_role: who.role, sender_user_id: who.senderUserId, sender_name: who.senderName, sender_company: who.companyName, audience: aud.audience },
+    payload: { message_id: inserted.id, sender_role: who.role, sender_user_id: who.senderUserId, sender_name: who.senderName, sender_company: who.companyName, audience: aud.audience, recipient_participant_ids:selected?.ids ?? null },
   });
 
   // 6. Update submission timestamps

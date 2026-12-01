@@ -34,6 +34,9 @@ import { ChatMediaGrid } from "@/components/chat/ChatMediaGrid";
 import { SelectedFilesPreview } from "@/components/chat/SelectedFilesPreview";
 import { AttachmentPreviewDrawer } from "@/components/orders/AttachmentPreviewDrawer";
 import { type ChatAttachment, isImageAttachment, attachmentLabel } from "@/components/chat/chat-attachments-util";
+import { TrackingRecipientPicker } from "@/components/orders/TrackingRecipientPicker";
+import { Checkbox } from "@/components/ui/checkbox";
+import type { RecipientSelection } from "../../supabase/functions/_shared/order-recipient-selection";
 import { APP_VERSION } from "@/pwa/buildVersion";
 
 import mascotReceived from "@/assets/mascot/received.png";
@@ -419,23 +422,29 @@ export default function OrderTrackingPage() {
   const qc = useQueryClient();
   const { user } = useAuth();
   // Who the server will record as sender (never decided in the browser).
-  const { data: senderIdentity } = useQuery({
+  const { data: senderIdentity, isPending: identityPending, isError: identityError } = useQuery({
     queryKey: ["tracking-sender-identity", token, user?.id ?? "anon"],
     enabled: !!token && !!user,
     queryFn: async () => {
-      const { data } = await supabase.functions.invoke("order-message-public-send", { body: { tracking_token: token, action: "identity" } });
-      return (data as any)?.ok ? (data as { role: string; sender_name: string; company_name: string | null; audience_note: string; technicians?: { id: string; name: string | null; has_email: boolean }[] | null }) : null;
+      const { data, error } = await supabase.functions.invoke("order-message-public-send", { body: { tracking_token: token, action: "identity" } });
+      if (error || !(data as any)?.ok) throw new Error("Kunne ikke kontrollere avsender og mottakere");
+      return (data as any)?.ok ? (data as { role: string; sender_name: string; company_name: string | null; audience_note: string; technicians?: { id: string; name: string | null; has_email: boolean }[] | null; internal_participants?: { id: string; name: string; has_email: boolean }[] | null }) : null;
     },
   });
   const isInternalViewer = senderIdentity?.role === "internal";
-  const [audience, setAudience] = useState<"customer" | "technicians" | "internal">("customer");
-  const effectiveAudience = isInternalViewer ? audience : "customer";
+  const [recipientSelection, setRecipientSelection] = useState<RecipientSelection>({customer:false,technicians:false,internal_participant_ids:[]});
+  const [shareConfirmed, setShareConfirmed] = useState(false);
+  const [deliveryResults, setDeliveryResults] = useState<{name:string;status:string;participant_id?:string}[]>([]);
+  const requestRef = useRef<{fingerprint:string;id:string}|null>(null);
+  const internalParticipants = senderIdentity?.internal_participants ?? [];
   const assignedTechs = senderIdentity?.technicians ?? [];
   const [replyText, setReplyText] = useState("");
   const [replyFiles, setReplyFiles] = useState<File[]>([]);
   const [replyFileNames, setReplyFileNames] = useState<Record<number, string>>({});
   const [lightboxAtts, setLightboxAtts] = useState<ChatAttachment[]>([]);
   const [lightboxIndex, setLightboxIndex] = useState(0);
+  useEffect(() => { setShareConfirmed(false); }, [replyText, replyFiles, recipientSelection]);
+  useEffect(() => { setDeliveryResults([]); setShareConfirmed(false); setRecipientSelection({customer:false,technicians:false,internal_participant_ids:[]}); requestRef.current=null; }, [token,user?.id]);
   const replyInputRef = useRef<HTMLTextAreaElement>(null);
   const messagesSectionRef = useRef<HTMLDivElement>(null);
 
@@ -572,10 +581,10 @@ export default function OrderTrackingPage() {
       const sub = submission as any;
 
       // Idempotency key — same submit (e.g. double-click, retry) must not create two messages.
-      const clientRequestId =
-        (typeof crypto !== "undefined" && "randomUUID" in crypto)
-          ? crypto.randomUUID()
-          : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      if(isInternalViewer && recipientSelection.customer && !shareConfirmed) throw new Error("Bekreft kundedeling først");
+      const fingerprint=JSON.stringify([token,replyText,replyFiles.map(f=>[f.name,f.size,f.lastModified]),recipientSelection]);
+      if(requestRef.current?.fingerprint!==fingerprint) requestRef.current={fingerprint,id:crypto.randomUUID()};
+      const clientRequestId=requestRef.current.id;
 
       // Server-authoritative send: backend decides sender_type/sender_name
       // based on JWT (intern bruker -> internal, ellers customer).
@@ -587,7 +596,7 @@ export default function OrderTrackingPage() {
             body: replyText.trim(),
             has_attachments: replyFiles.length > 0,
             client_request_id: clientRequestId,
-            audience: effectiveAudience,
+            ...(isInternalViewer ? {recipients:recipientSelection,customer_share_confirmed:shareConfirmed} : {}),
           },
         },
       );
@@ -603,7 +612,7 @@ export default function OrderTrackingPage() {
       for (let i = 0; i < replyFiles.length; i++) {
         const file = replyFiles[i];
         const safeName = sanitizeStorageFileName(file.name);
-        const path = `${sub.company_id}/${submission.id}/reply_${Date.now()}_${safeName}`;
+        const path = `${sub.company_id}/${submission.id}/messages/${newMessageId}/${i}_${safeName}`;
         const { error: upErr } = await supabase.storage
           .from("order-form-attachments")
           .upload(path, file, {
@@ -633,16 +642,16 @@ export default function OrderTrackingPage() {
         }
       }
 
-      // Internal-only / technician messages: no customer-side side effects.
-      if (isInternalViewer && effectiveAudience !== "customer") {
-        if (effectiveAudience === "technicians" && newMessageId) {
-          const { data: n, error: nErr } = await supabase.functions.invoke("order-message-technician-notify", { body: { message_id: newMessageId } });
-          const res = (n as any)?.results as { name: string | null; status: string }[] | undefined;
-          if (nErr) toast.error("Meldingen er lagret, men e-post til montør feilet. Se status i bestillingen i Hub.");
-          else if ((n as any)?.code === "no_assignee") toast.warning("Meldingen er lagret internt, men ingen montør er tildelt – ingen e-post sendt.");
-          else if (res?.length) toast.success(`Montørvarsel: ${res.map((r) => `${r.name ?? "Montør"} (${r.status === "accepted" ? "sendt" : r.status === "skipped_self" ? "deg selv – ikke sendt" : r.status})`).join(", ")}`);
-        }
-        return { internalOnly: true } as any;
+      // All internal audience combinations use one canonical notification dispatcher.
+      // Internal staff messages are never treated as customer replies/status transitions.
+      if (isInternalViewer && newMessageId) {
+        const {data:n,error:nErr}=await supabase.functions.invoke("order-message-technician-notify",{body:{message_id:newMessageId}});
+        if(nErr) {
+          toast.error("Meldingen er lagret, men varsling kunne ikke fullføres. Kontroller leveringsstatus i Hub.");
+          const {data:status}=await supabase.functions.invoke("order-message-technician-notify",{body:{message_id:newMessageId,action:"status"}});
+          setDeliveryResults((status as any)?.results ?? [{name:"Varsling",status:"ukjent"}]);
+        } else setDeliveryResults((n as any)?.results ?? []);
+        return {internalOnly:!recipientSelection.customer};
       }
 
       const wasOpenRequest = !!openRequest;
@@ -702,6 +711,8 @@ export default function OrderTrackingPage() {
       }
     },
     onSuccess: (r: any) => {
+      requestRef.current=null;
+      setShareConfirmed(false);
       setReplyText("");
       setReplyFiles([]);
       setReplyFileNames({});
@@ -712,8 +723,8 @@ export default function OrderTrackingPage() {
       qc.invalidateQueries({ queryKey: ["tracking", token] });
       toast.success(r?.internalOnly ? "Lagret internt i bestillingen i Hub – ikke synlig her for bestiller." : "Svaret ditt er sendt!");
     },
-    onError: () => {
-      toast.error("Kunne ikke sende svaret. Prøv igjen.");
+    onError: (error: Error) => {
+      toast.error(error.message || "Kunne ikke sende svaret. Prøv igjen.");
     },
   });
 
@@ -1240,34 +1251,14 @@ export default function OrderTrackingPage() {
               {/* Reply input */}
               {!isClosed && (
                 <div className="space-y-3 pt-4 border-t border-border/60">
-                  {isInternalViewer && (
-                    <div className="space-y-2" data-testid="tracking-audience-picker">
-                      <p className="text-xs font-medium text-foreground">Hvem skriver du til?</p>
-                      <div role="radiogroup" aria-label="Mottaker" className="grid gap-2 sm:grid-cols-3">
-                        {([
-                          { v: "customer", label: "Til bestiller", hint: "Synlig på sporingssiden" },
-                          { v: "technicians", label: "Til tildelt montør", hint: assignedTechs.length ? assignedTechs.map((t) => t.name ?? "Montør").join(", ") : "Ingen montør tildelt" },
-                          { v: "internal", label: "Kun internt", hint: "Aldri synlig for bestiller" },
-                        ] as const).map((o) => (
-                          <button key={o.v} type="button" role="radio" aria-checked={audience === o.v} onClick={() => setAudience(o.v)}
-                            className={`min-h-11 rounded-lg border px-3 py-2 text-left text-sm transition-colors ${audience === o.v ? "border-primary bg-primary/10" : "border-border hover:bg-muted"}`}>
-                            <span className="block font-medium">{o.label}</span>
-                            <span className="block text-xs text-muted-foreground">{o.hint}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
+                  {isInternalViewer && <TrackingRecipientPicker value={recipientSelection} onChange={setRecipientSelection} technicians={assignedTechs.map(t=>({...t,name:t.name??"Montør"}))} participants={internalParticipants} disabled={submitReply.isPending} />}
+                  {user && identityError && <p role="alert" className="text-sm text-destructive">Kunne ikke kontrollere avsender og mottakere. Oppdater siden før du sender.</p>}
                   {senderIdentity && (
-                    <div className="rounded-lg border border-amber-300/60 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800/60 px-3 py-2 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2" data-testid="tracking-sender-identity">
+                    <div className="rounded-md border border-border bg-muted px-3 py-2 text-xs text-foreground flex items-start gap-2" data-testid="tracking-sender-identity">
                       <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
                       <span>
                         Sendes som <strong>{senderIdentity.sender_name}{senderIdentity.company_name ? `, ${senderIdentity.company_name}` : ""}</strong>.{" "}
-                        {!isInternalViewer ? senderIdentity.audience_note
-                          : effectiveAudience === "customer" ? "Synlig for bestiller på sporingssiden."
-                          : effectiveAudience === "internal" ? "Kun internt – vises ikke for bestiller og sendes ikke til montør."
-                          : assignedTechs.length ? `Intern melding – e-post til ${assignedTechs.map((t) => t.name ?? "montør").join(", ")}${assignedTechs.some((t) => !t.has_email) ? " (noen mangler e-postadresse)" : ""}. Vises ikke for bestiller.`
-                          : "Ingen montør tildelt – meldingen lagres internt uten e-post, og vises som uadressert i Hub."}
+                        {!isInternalViewer ? senderIdentity.audience_note : recipientSelection.customer ? "Bestiller vil se hele denne meldingen og alle vedleggene nedenfor. Ikke ta med interne eller sensitive opplysninger." : "Kun internt – denne meldingen og vedleggene vises ikke for bestiller."}
                       </span>
                     </div>
                   )}
@@ -1277,9 +1268,10 @@ export default function OrderTrackingPage() {
                     onChange={(e) => setReplyText(e.target.value)}
                     placeholder={
                       isInternalViewer
-                        ? effectiveAudience === "customer" ? "Skriv en melding til bestiller med ditt eget navn..." : effectiveAudience === "technicians" ? "Skriv beskjed til montør..." : "Skriv et internt notat..."
+                        ? recipientSelection.customer ? "Skriv en melding til de valgte mottakerne..." : "Skriv en intern melding..."
                         : openRequest ? "Skriv svaret ditt her..." : "Skriv en melding til oss..."
                     }
+                    disabled={submitReply.isPending}
                     rows={3}
                     className="text-sm resize-none rounded-xl"
                   />
@@ -1321,9 +1313,15 @@ export default function OrderTrackingPage() {
                     />
                   </div>
 
+                  {isInternalViewer && recipientSelection.customer && <label className="flex min-h-11 items-start gap-3 rounded-md border border-destructive/40 bg-muted p-3 text-sm">
+                    <Checkbox checked={shareConfirmed} onCheckedChange={v=>setShareConfirmed(v===true)} disabled={submitReply.isPending} className="mt-0.5" />
+                    <span>Jeg har kontrollert teksten og {replyFiles.length ? `${replyFiles.length} vedlegg` : "at ingen vedlegg er valgt"}. Denne meldingen og de valgte vedleggene kan deles med bestiller.</span>
+                  </label>}
+                  {deliveryResults.length>0 && <div role="status" className="space-y-1 text-xs text-muted-foreground"><p className="font-medium text-foreground">Leveringsstatus (ikke lesestatus)</p>{deliveryResults.map((r,i)=><p key={r.participant_id??i}>{r.name}: {({accepted:"Akseptert av Microsoft",pending:"Utsending påbegynt – ikke bekreftet",failed:"E-post feilet – kontroller i Hub",unknown:"Ukjent utfall – ikke send på nytt",no_email:"Mangler e-postadresse",no_assignee:"Ingen montør tildelt",skipped_self:"Deg selv – ikke varslet",skipped_inactive:"Ikke varslet – ikke lenger aktiv mottaker"} as Record<string,string>)[r.status]??r.status}</p>)}</div>}
+
                   <Button
                     onClick={() => submitReply.mutate()}
-                    disabled={submitReply.isPending || (!replyText.trim() && replyFiles.length === 0)}
+                    disabled={submitReply.isPending || (!!user && (identityPending || identityError)) || (isInternalViewer && recipientSelection.customer && !shareConfirmed) || (!replyText.trim() && replyFiles.length === 0)}
                     className="w-full sm:w-auto h-11 text-sm rounded-full px-6 shadow-sm"
                   >
                     {submitReply.isPending ? (
@@ -1331,7 +1329,7 @@ export default function OrderTrackingPage() {
                     ) : (
                       <Send className="h-4 w-4 mr-1.5" />
                     )}
-                    Send svar
+                    {isInternalViewer ? "Send melding" : "Send svar"}
                   </Button>
                 </div>
               )}

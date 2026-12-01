@@ -337,11 +337,13 @@ Deno.serve(async (req) => {
       if (message_id) {
         const { data: msg } = await supabase
           .from("order_form_messages")
-          .select("body, sender_name, is_visible_to_customer, visibility, email_notification_sent, submission_id")
+          .select("body, sender_name, is_visible_to_customer, visibility, email_notification_sent, submission_id, recipient_participant_ids")
           .eq("id", message_id)
           .single();
         // Never e-mail an internal note; never e-mail the same message twice.
         if (!msg || msg.submission_id !== submission_id) return json({ success: false, reason: "message_not_found" });
+        // Multi-recipient messages have one recipient-aware delivery owner.
+        if (msg.recipient_participant_ids !== null) return json({ success: false, reason: "use_message_recipient_delivery" });
         if (!msg.is_visible_to_customer || msg.visibility !== "shared") return json({ success: false, reason: "message_not_shared" });
         if (msg.email_notification_sent) return json({ success: true, skipped_duplicate: true });
         if (msg) {

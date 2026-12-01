@@ -974,6 +974,20 @@
       "when": 1796040693998,
       "tag": "0138_order_participants_no_intake_fallback",
       "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1796113442203,
+      "tag": "0139_order_message_multi_recipient_selection",
+      "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1796113759909,
+      "tag": "0140_order_recipient_claim_and_immutable_snapshot",
+      "breakpoints": true
     }
   ]
 }

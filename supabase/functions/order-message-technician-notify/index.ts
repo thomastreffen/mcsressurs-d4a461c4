@@ -4,12 +4,13 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
+import { deliverOrderSelection } from "../_shared/order-multi-recipient-delivery.ts";
 import { sendMail, systemSenderEnabled } from "../_shared/m365-sender.ts";
 import { planTechnicianRecipients, buildTechnicianMessageEmail, classifySendOutcome, RETRYABLE, type AssignedTech } from "../_shared/order-technician-notify.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-const Body = z.object({ message_id: z.string().uuid(), retry_technician_id: z.string().uuid().optional() });
+const Body = z.object({ message_id: z.string().uuid(), retry_technician_id: z.string().uuid().optional(), retry_participant_id: z.string().uuid().optional(), action:z.enum(["send","status"]).optional() });
 
 async function personalToken(admin: any, uid: string): Promise<string | null> {
   const { data } = await admin.auth.admin.getUserById(uid);
@@ -38,26 +39,36 @@ Deno.serve(async (req) => {
   if (claimErr || !uid) return json({ error: "Logg inn", code: "unauthorized" }, 401);
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return json({ error: parsed.error.flatten().fieldErrors }, 400);
-  const { message_id, retry_technician_id } = parsed.data;
+  const { message_id, retry_technician_id, retry_participant_id, action } = parsed.data;
   const admin = createClient(URL_, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
   // Caller-bearer read: RLS decides whether this user may see the message at all.
-  const { data: msg } = await caller.from("order_form_messages").select("id,submission_id,body,sender_name,sender_company_name,sender_user_id,notify_technicians").eq("id", message_id).maybeSingle();
+  const { data: msg } = await caller.from("order_form_messages").select("id,submission_id,body,sender_name,sender_company_name,sender_user_id,notify_technicians,recipient_participant_ids,is_visible_to_customer").eq("id", message_id).maybeSingle();
   if (!msg) return json({ error: "Meldingen finnes ikke eller du har ikke tilgang", code: "message_unavailable" }, 404);
-  if (!msg.notify_technicians) return json({ error: "Meldingen er ikke merket til montør", code: "not_for_technicians" }, 409);
-  const { data: sub } = await caller.from("order_form_submissions").select("id,company_id,submission_no,linked_event_id").eq("id", msg.submission_id).maybeSingle();
+  if (!msg.notify_technicians && msg.recipient_participant_ids === null) return json({ error: "Meldingen er ikke merket til montør", code: "not_for_technicians" }, 409);
+  const { data: sub } = await caller.from("order_form_submissions").select("id,company_id,submission_no,linked_event_id,public_tracking_token,inbound_token").eq("id", msg.submission_id).maybeSingle();
   if (!sub) return json({ error: "Ingen tilgang til bestillingen", code: "submission_unavailable" }, 403);
   const { data: canEdit } = await admin.rpc("user_has_company_access", { _auth_user_id: uid, _company_id: sub.company_id });
   if (canEdit !== true) return json({ error: "Ingen tilgang til å varsle montør", code: "forbidden" }, 403);
 
-  const { data: events } = await admin.from("events").select("id,title,project_number,job_number,internal_number,company_id")
+  if(action === "status") {
+    const {data,error}=await admin.from("order_message_technician_notifications").select("participant_id,technician_id,status,reason,recipient:order_form_participants(name)").eq("message_id",message_id);
+    if(error) return json({error:"Kunne ikke lese leveringsstatus"},503);
+    return json({ok:true,results:(data??[]).map((r:any)=>({...r,name:r.recipient?.name??"Montør"}))});
+  }
+  const { data: events, error:eventError } = await admin.from("events").select("id,title,project_number,job_number,internal_number,company_id")
     .or(`source_order_form_id.eq.${sub.id}${sub.linked_event_id ? `,id.eq.${sub.linked_event_id}` : ""}`)
     .eq("company_id", sub.company_id).is("deleted_at", null);
   const eventIds = (events ?? []).map((e: any) => e.id);
-  const { data: rows } = eventIds.length
+  const { data: rows, error:assignmentError } = eventIds.length
     ? await admin.from("event_technicians").select("event_id,technician:technicians(id,name,email,user_id)").in("event_id", eventIds)
-    : { data: [] as any[] };
+    : { data: [] as any[], error:null };
   const techs: AssignedTech[] = (rows ?? []).filter((r: any) => r.technician).map((r: any) => ({ ...r.technician, event_id: r.event_id }));
+  if(eventError||assignmentError) return json({error:"Kunne ikke kontrollere tildelte montører",code:"assignment_lookup_failed"},503);
+  if(msg.recipient_participant_ids !== null) {
+    try { return json(await deliverOrderSelection({admin,msg,sub,uid,events:events??[],techs,token:systemSenderEnabled()?null:await personalToken(admin,uid),useSystem:systemSenderEnabled(),retryId:retry_participant_id})); }
+    catch(e) { return json({error:"Meldingen er lagret, men varsling kunne ikke fullføres",code:(e as Error).message},503); }
+  }
   const base = { message_id, submission_id: sub.id, company_id: sub.company_id, created_by: uid };
 
   if (techs.length === 0) {

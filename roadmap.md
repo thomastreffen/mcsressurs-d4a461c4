@@ -1,3 +1,8 @@
+# Bestillingsmeldinger – flervalg 1. desember
+- [x] Én melding med serverkontrollert kunde-/montør-/internt flervalg, tydelig delingsbekreftelse og per-mottaker status
+- [x] 58 isolerte funksjonstester, mottakervelger på mobil/PC, funksjoner deployet; UI krever publisering
+- [ ] Ekte innlogget Thomas-visning og levering: blokkeres av manglende testinnlogging og forbud mot ekte testutsending
+
 # Auto Avtalevakt – 23 November
 - [x] Staged incremental metadata core and private cursor/lease/queue schema; default-off gates and honest health/baseline UI
 - [x] Audited owner-only phone/snooze/reopen; queued-ID expiry on commit; 59 isolated regressions and PC/mobile component checks, status/scan functions deployed
