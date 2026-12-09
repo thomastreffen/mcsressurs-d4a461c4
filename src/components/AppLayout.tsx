@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { RegistryRouteGate } from "@/components/RegistryRouteGate";
 import { Outlet, useLocation } from "react-router-dom";
 import { CompanyModuleGate } from "@/components/CompanyModuleGate";
 import { moduleForPath } from "@/lib/company-module-access";
@@ -147,7 +148,7 @@ export function AppLayout() {
 
           <main className={`flex-1 min-w-0 ${isMobile ? "mobile-shell-content" : "overflow-y-auto"}`}>
             <CompanyModuleGate module={moduleForPath(location.pathname)}>
-              <Outlet />
+              <RegistryRouteGate><Outlet /></RegistryRouteGate>
             </CompanyModuleGate>
           </main>
           <footer className={`border-t border-border/40 px-4 py-1.5 text-[10px] text-muted-foreground ${isMobile ? "hidden" : ""}`}>

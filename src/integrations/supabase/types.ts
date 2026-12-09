@@ -257,6 +257,37 @@ export type Database = {
           },
         ]
       }
+      app_modules: {
+        Row: {
+          company_module: string | null
+          key: string
+          label: string
+          permission_key: string | null
+          self_service: boolean
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          company_module?: string | null
+          key: string
+          label: string
+          permission_key?: string | null
+          self_service?: boolean
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          company_module?: string | null
+          key?: string
+          label?: string
+          permission_key?: string | null
+          self_service?: boolean
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       app_runtime_secrets: {
         Row: {
           created_at: string
@@ -21420,6 +21451,10 @@ export type Database = {
       }
       has_active_tripletex_project_link: {
         Args: { _company_id: string; _event_id: string }
+        Returns: boolean
+      }
+      has_app_module_access: {
+        Args: { _auth_user_id: string; _company_id: string; _module: string }
         Returns: boolean
       }
       has_company_access: {

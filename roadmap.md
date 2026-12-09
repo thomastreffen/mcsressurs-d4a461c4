@@ -1,3 +1,13 @@
+## Tilgangsarkitektur (des. 2026)
+- [x] Sentralt modulregister (app + database), meny/mobil/direkte lenke fra samme svar, ukjente moduler stengt
+- [x] Endringslogg for roller, rollerettigheter og personlige tillat/avslag
+- [x] Deltakere på bestillinger kan ikke endre bestillingen eller deltakerlisten
+- [ ] Vis kilde (rolle / personlig / selskap / gammel admin) per modul i Personer-siden
+- [ ] Serverfunksjoner/dataregler som fortsatt sjekker uten selskap (bl.a. Bestillinger-tilgang) flyttes til has_app_module_access
+- [ ] Gammel global admin-rolle: kartlegg og fjern som snarvei etter godkjent før/etter-diff
+- [ ] Rydd dupliserte «Ressursplan »-rolle etter avklart referanse
+- [ ] Innlogget test som Thomas, Rune, montør i nettleser
+
 # Bestillingsmeldinger – flervalg 1. desember
 - [x] Én melding med serverkontrollert kunde-/montør-/internt flervalg, tydelig delingsbekreftelse og per-mottaker status
 - [x] 58 isolerte funksjonstester, mottakervelger på mobil/PC, funksjoner deployet; UI krever publisering

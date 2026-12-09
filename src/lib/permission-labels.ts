@@ -49,6 +49,7 @@ export const PERMISSION_LABELS: Record<string, PermissionMeta> = {
   "module.contracts": { label: "Kontrakter", description: "Tilgang til kontraktsmodulen.", category: "Modultilgang" },
   "module.sharepoint": { label: "SharePoint", description: "Tilgang til SharePoint-integrasjonen.", category: "Modultilgang" },
   "module.leads": { label: "Leads", description: "Tilgang til leadsmodulen.", category: "Modultilgang" },
+  "module.hms": { label: "HMS & HR", description: "Tilgang til HMS-modulen (i tillegg kreves selskapstilgang).", category: "Modultilgang" },
   "module.orders": { label: "Bestillinger", description: "Tilgang til bestillingslisten og bestillingsansvar.", category: "Modultilgang" },
   "module.products": { label: "Produkter", description: "Tilgang til produktkatalogen.", category: "Modultilgang" },
   "module.purchasing": { label: "Innkjøp", description: "Tilgang til innkjøpsmodulen.", category: "Modultilgang" },
@@ -189,7 +190,7 @@ export const MODULE_PERMISSION_KEYS: string[] = [
   "module.invoice_basis", "module.fag", "module.inbox", "module.sales",
   "module.customers", "module.management", "module.admin",
   "module.calendar", "module.documents", "module.communication", "module.contracts",
-  "module.sharepoint", "module.leads", "module.orders",
+  "module.sharepoint", "module.leads", "module.orders", "module.hms",
 ];
 
 /** Action permission categories (excluding scope and module access) */

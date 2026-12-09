@@ -56,6 +56,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -71,7 +72,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 const mainNav = [
   { title: "Hjem", url: "/overview", icon: Home, moduleKey: "overview", modulePermission: "module.overview" },
   // Planlegging er tilgjengelig for alle interne brukere – ingen modul- eller ressursplan-krav.
-  { title: "Planlegging", url: "/planlegging", icon: LayoutDashboard, alwaysVisible: true },
+  { title: "Planlegging", url: "/planlegging", icon: LayoutDashboard, moduleKey: "planning" },
   { title: "Prosjekter", url: "/projects", icon: FolderKanban, moduleKey: "projects", modulePermission: "module.projects", requiredPermission: "jobs.view" },
   { title: "Ressursplan", url: "/projects/plan", icon: CalendarDays, moduleKey: "resource_plan", modulePermission: "module.resource_plan", requiredPermission: "resourceplan.view" },
   { title: "Fravær", url: "/absence", icon: CalendarOff, moduleKey: "absence", modulePermission: "module.absence" },
@@ -161,6 +162,7 @@ export function AppSidebar() {
   const permissions = usePermissions();
   const { hasPermission, loading: permissionsLoading, error: permissionsError } = permissions;
   const modules = useModuleVisibility();
+  const moduleAccess = useModuleAccess();
   const companyAccess = useCompanyModuleAccess();
   const { isModuleVisible, loading: modulesLoading, error: modulesError } = modules;
   const { active: previewActive, effectiveRole } = usePreviewMode();
@@ -207,24 +209,13 @@ export function AppSidebar() {
    *   1. isModuleVisible(moduleKey) – global tenant toggle (module_settings)
    *   2. hasPermission(modulePermission) – user/role level (module.* permission)
    */
-  const canAccessModule = (moduleKey: string, modulePermission?: string) => {
-    const companyModule = moduleForMenu(moduleKey);
-    if (companyModule && !companyAccess.can(companyModule)) return false;
-    // Layer 1: global toggle
-    if (!isModuleVisible(moduleKey)) return false;
-    // Layer 2: user permission (if defined). Admins bypass this check.
-    if (modulePermission && !isAdmin && !hasPermission(modulePermission)) return false;
-    return true;
-  };
+  // Central registry (src/lib/module-registry.ts): unregistered keys are closed.
+  const canAccessModule = (moduleKey: string, _modulePermission?: string) => moduleAccess.can(moduleKey);
 
   const hasPostkontor = hasPermission("postkontor.view") || isAdmin;
   const hasPostkontorAdmin = hasPermission("postkontor.admin") || isAdmin;
 
   const visibleMainNav = mainNav.filter((item: any) => {
-    const companyModule = moduleForPath(item.url);
-    if (companyModule && !companyAccess.can(companyModule)) return false;
-    // Alltid synlige hovedinnganger (f.eks. Planlegging) trenger ingen modul/permission
-    if (item.alwaysVisible) return true;
     if (!canAccessModule(item.moduleKey, item.modulePermission)) return false;
     // Additional action-level permission check
     if (item.requiredPermission && !isAdmin && !hasPermission(item.requiredPermission)) return false;

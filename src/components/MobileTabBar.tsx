@@ -162,12 +162,14 @@ const moreMenuItems: MoreMenuItem[] = [
   { label: "Postkontoret", icon: Inbox, path: "/inbox", moduleKey: "inbox", modulePermission: "module.inbox" },
 ];
 
+import { useModuleAccess } from "@/hooks/useModuleAccess";
 export function MobileTabBar() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
   const { hasPermission } = usePermissions();
   const { isModuleVisible } = useModuleVisibility();
+  const moduleAccess = useModuleAccess();
   const companyAccess = useCompanyModuleAccess();
   const { isAdmin, isMontor: isMontør } = useEffectiveAppRole();
   const montorPreview = useMontorPreview();
@@ -200,16 +202,9 @@ export function MobileTabBar() {
   });
 
   /** Same two-layer check as desktop sidebar */
-  const canAccessModule = (moduleKey: string, modulePermission?: string) => {
-    const companyModule = moduleForMenu(moduleKey);
-    if (companyModule && !companyAccess.can(companyModule)) return false;
-    if (!isModuleVisible(moduleKey)) return false;
-    if (modulePermission && !isAdmin && !hasPermission(modulePermission)) return false;
-    return true;
-  };
+  const canAccessModule = (moduleKey: string, _modulePermission?: string) => moduleAccess.can(moduleKey);
 
   const visibleMoreItems = moreMenuItems.filter((item) => {
-    if (item.moduleKey === "self_service") return true;
     if (isMontør && ["sales", "invoice_basis", "management"].includes(item.moduleKey)) return false;
     if (!canAccessModule(item.moduleKey, item.modulePermission)) return false;
     if (item.requiredPermission && !isAdmin && !hasPermission(item.requiredPermission)) return false;
