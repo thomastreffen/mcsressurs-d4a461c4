@@ -641,8 +641,8 @@ const App = () => (
                />
 
               {/* Order Forms module */}
-              <Route path="/orders" element={<OrderFormsPage />} />
-              <Route path="/orders/ansvar" element={<OrderIntakeSettingsPage />} />
+              <Route path="/orders" element={<ProtectedRoute requiredPermission="module.orders"><OrderFormsPage /></ProtectedRoute>} />
+              <Route path="/orders/ansvar" element={<ProtectedRoute requiredPermission="module.orders"><OrderIntakeSettingsPage /></ProtectedRoute>} />
               <Route path="/orders/:id" element={<OrderFormDetailPage />} />
               <Route path="/orders/:id/convert" element={<OrderConvertPage />} />
               <Route path="/orders/new/:slug" element={<OrderFormSubmitPage />} />
