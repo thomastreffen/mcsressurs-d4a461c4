@@ -1016,6 +1016,13 @@
       "when": 1796822458364,
       "tag": "0144_company_scoped_module_access_and_snapshots",
       "breakpoints": true
+    },
+    {
+      "idx": 145,
+      "version": "7",
+      "when": 1796824949985,
+      "tag": "0145_app_modules_read_signed_in_only",
+      "breakpoints": true
     }
   ]
 }
