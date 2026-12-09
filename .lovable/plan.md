@@ -1,33 +1,55 @@
-# Avtalevakt: tilgangstest for Exchange RBAC-only
+# Revisjon av tilgangsstyring i MCS Hub – funn og plan
 
-Status: bare gjennomgang. Ingen e-post er lest, ingenting er endret og ingen hemmelighet er bedt om.
+## Rotårsak: Bestillinger
+- Menyen krever `module.orders` (src/components/AppSidebar.tsx:79, src/components/MobileTabBar.tsx:153), men nøkkelen finnes ikke i rettighetskatalogen (src/lib/permission-labels.ts:35–53 og listen på 187–191), ikke i `permissions`-tabellen og ikke i noen rolle i `role_permissions`.
+- Den kan derfor ikke hukes av i Roller/Personer, og alle uten global admin-rolle (`isAdmin`, AppSidebar.tsx:170) mister menypunktet. Rune har ingen global rolle, bare medlemsrollen «Planlegger/Admin», og ser det derfor ikke.
+- Det er heller ikke en modul i selskapsmatrisen (`CompanyModule`, src/lib/company-module-access.ts:1).
 
-## Funn i dagens diagnostikk
-Det som allerede stemmer:
-- Ingen Entra-roller i tokenet regnes som «Exchange RBAC», og det godtas.
-- Positiv prøve mot thomas.treffen@ (forventer 200) og negativ prøve mot postkontoret@ (forventer 403). 401/429/5xx gir «uavklart», aldri godkjent.
-- Testen setter aldri `scope_verified_at`, så den kan ikke aktivere tjenesten.
+## Planlegging
+- Menyen viser den alltid (AppSidebar.tsx:74, `alwaysVisible`), men siden er sperret av selskapsporten `planning` (company-module-access.ts:31, AppLayout.tsx:149).
+- Rune har `planning:admin` i MCS Service AS, så han skal ha tilgang når MCS Service er valgt selskap. Jeg kan ikke bekrefte fra her hva han ser i nettleseren; sannsynligvis er et annet selskap valgt, eller så har matriseoppslaget feilet. Det bekreftes i trinn 1.
+- Planlegging finnes bare i kortet for selskapstilgang (src/components/person/CrossCompanyAccessCard.tsx:16), ikke i rolle- eller rettighetsvisningen. Det forklarer at den «ikke kan hukes av».
 
-Det som må justeres:
-1. **Bred Entra Mail.Read godkjennes i dag.** `assessRoles` godtar `Mail.Read` i tokenet («klassisk»). Med RBAC blir Entra og RBAC slått sammen, så Mail.Read gir tilgang til hele organisasjonen. Ny regel: tokenet skal ikke ha noen e-post-, postkasse-, kalender- eller kontaktroller i Entra (samme liste som `UNSCOPED_RISK`). Finnes en slik rolle, feiler testen med beskjed om å fjerne den.
-2. **Tokenets tenant og app-ID sjekkes ikke.** Legg til en sjekk på at `tid` og `appid`/`azp` er lik AVTALEVAKT_TENANT_ID og AVTALEVAKT_CLIENT_ID. Det samme gjør vi allerede for systemavsenderen.
-3. **Den positive prøven henter en meldings-ID.** I dag leses `inbox/messages?$select=id&$top=1`. Bytt til `GET /users/{thomas}/mailFolders/inbox?$select=id`. Det krever samme RBAC-tilgang, men henter bare mappeinformasjon, aldri meldinger.
-4. **Den negative prøven er for grov.** I dag holder det med 403. Nå må Graph svare 403 med feilkoden `ErrorAccessDenied` eller `AccessDenied`. 404 eller en ukjent postkasse gir «uavklart», ikke godkjent. Vi legger også til én negativ prøve til, mot en annen MCS-postkasse, mappenivå GET.
-5. **Teksten på skjermen er utdatert.** Den sier «bare Mail.Read». Ny tekst: «Exchange RBAC for Applications, Application Mail.Read avgrenset til Thomas sin postkasse. Ingen Graph-e-posttillatelser i Entra.»
-6. **Krevd modell lagres.** Hver kjøring lagrer `auth_path: exchange_rbac`, statuskoder og feilkoder for hver prøve, men aldri innhold eller token.
+## Runes faktiske tilgang (bare lest)
+- Har ingen globale roller og ett aktivt medlemskap i MCS Service AS med rollen «Planlegger/Admin».
+- Har selskapstilgang på admin-nivå for alle åtte moduler i MCS Service.
+- Har omkring 50 personlige overstyringer (alle «tillat»), blant annet `admin.manage_users`, `admin.manage_companies` og `postkontor.admin`. De to admin-rettighetene må vurderes mot regelen om at han ikke skal ha systemoppsett.
+- Mangler `module.orders` og `module.fag`. Rollen hans har ikke `module.fag`.
 
-Uendret: lesesperren `mayRead` (enabled + scope_verified_at + consent + postkasse), ingen sending og ingen aktivering.
+## Sikkerhetshull og avvik
+1. **Bestillinger i backend:** `order_form_submissions` gir lesing og endring til alle selskapsmedlemmer (`is_company_member`), uavhengig av modultilgang. Den tilgangsbegrensede John kan dermed lese og endre alle bestillinger via API-et. Endringsregelen heter «Admins can update», men sjekker bare medlemskap.
+2. **Ruter uten egen port:** `/orders/*` (src/App.tsx:644–648) har ingen ruteport. Menyen er eneste sperre.
+3. **Planlegging:** menyvisningen og ruteporten er uenige.
+4. **Global admin-rolle overstyrer alt:** `isAdmin` overstyrer `module.*` (AppSidebar.tsx:215). Det er en hardkodet rolle-bypass.
+5. **Manglende moduler vises som standard:** `isModuleVisible` (src/hooks/useModuleVisibility.ts:66–77) viser moduler som mangler bryter i `module_settings`. Det gjelder blant annet orders, absence, fag, invoice_basis, hms og planning. Dette slipper nye moduler gjennom i stedet for å stenge dem ute.
+6. **Utdatert katalog:** `module.products` og `module.purchasing` ligger fortsatt i katalogen, selv om modulene er fjernet. To roller heter «Ressursplan» (én med mellomrom til slutt). `permissions`-tabellen har bare `module.hms`, mens katalogen ligger i frontend.
 
-## Etter at hemmeligheten er rotert (rekkefølge)
-1. Simen lager en ny client secret for Avtalevakt-appen og sletter den gamle i Entra med en gang. Den gamle er sendt på e-post og må regnes som lekket.
-2. Thomas legger inn den nye verdien selv i Project Settings → Secrets som `AVTALEVAKT_CLIENT_SECRET`. Han oppdaterer også TENANT_ID og CLIENT_ID hvis de er nye. Verdien skal ikke sendes i chat eller e-post.
-3. Admin → Avtalevakt → «Tilkoblingstest» → «Kjør test». Forventet resultat: token OK, tenant/app OK, ingen Entra-e-postroller, egen identitet, Thomas 200, andre postkasser 403 AccessDenied, og samlet «Bestått».
-4. Hvis testen feiler, viser skjermen hvilken rolle som må fjernes eller hvilken Exchange-regel som mangler. Ingenting aktiveres.
-5. Aktivering, det vil si å sette avgrensningen som verifisert, gi samtykke og slå på, er et eget steg som Thomas gjør selv senere. Det er ikke med i denne planen.
+## Forslag: ett sentralt modulregister
+- Én tabell, `app_modules`, med nøkkel, navn, ruteprefikser, menynøkkel, om modulen er selskapsavgrenset, standard per rolle og status. Meny, mobilmeny, ruteport, administrasjonsvisning og backend-sjekk leses fra samme kilde.
+- Prioritet: personlig avslag, så personlig tillatelse, så rollestandard, så avslag. Alt avgrenses i tillegg av selskapsmatrisen og den globale bryteren. Superadmin er eneste unntak, og det auditeres.
+- Nye moduler stenges ute til de er registrert og tildelt, både i meny, rute og backend.
+- Bevaring: før endringen tas et øyeblikksbilde av effektiv tilgang per bruker. Etter migreringen sammenlignes før og etter, og ingen legitim tilgang skal forsvinne utilsiktet.
 
-## Tekniske detaljer
-- `_shared/contract-watch-core.ts`: `assessRoles` feiler hvis tokenet har en rolle fra `UNSCOPED_RISK`, og `path` er alltid `exchange_rbac`. Nye funksjoner: `assessTokenIdentity(claims, tenant, clientId)` og `judgeNegativeProbe(status, errorCode)`.
-- `contract-watch-diagnostics/index.ts`: prøve på mappenivå, lese feilkoden fra 403-svaret uten å lagre det, to negative postkasser, ny sjekk av tid/appid.
-- `ContractWatchDiagnosticsCard.tsx`: ny tekst og visning av feilkode for hver prøve.
-- `src/test/contract-watch-core.test.ts`: Mail.Read i Entra skal nå feile, tomme roller skal bestå, feil tenant/app skal feile, 403 uten AccessDenied og 404 skal gi uavklart.
-- Funksjonen deployes, og skjermbildet krever publisering.
+## Byggerekkefølge (etter godkjenning)
+1. Lese-sjekk av Runes valgte selskap og matrisesvar i nettleseren.
+2. Registeret, og migrering av eksisterende `module.*`, selskapsmoduler og brytere inn i det. Legg til orders, fag og planning.
+3. Gi `module.orders` til «Planlegger/Admin» og «Superadmin»; Montør får ikke Bestillinger. Rune får Bestillinger gjennom rollen sin.
+4. Felles ruteport fra registeret, også for `/orders` og `/planlegging`.
+5. Backend: stram inn lesing og endring på bestillinger til modultilgang eller deltakelse, med samme mønster som i HMS.
+6. Rydd katalogen: fjern de utdaterte modulene og den dupliserte rollen.
+7. Vis i administrasjonen hvor hver tilgang kommer fra (rolle, overstyring eller selskap).
+
+## Testmatrise
+
+| Bruker | Bestillinger | Planlegging | Ressursplan | Admin |
+|---|---|---|---|---|
+| Superadmin | ja | ja | ja | ja |
+| Rune (MCS Service) | ja | ja | ja | nei (bare operative deler) |
+| Rune i annet selskap | nei | nei | nei | nei |
+| Montør / John | bare egne via deltakelse | nei | nei | nei |
+| Ekstern med lenke | bare egen sporing | bare invitert prosjekt | nei | nei |
+
+Hver rad testes i meny, rute, API-lesing og API-endring, og nye moduler skal være stengt som standard.
+
+## Åpne spørsmål
+- Skal Runes `admin.manage_users` og `admin.manage_companies` fjernes i tråd med regelen om at han ikke skal ha systemoppsett?
