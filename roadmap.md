@@ -169,3 +169,9 @@
 - [x] CRM e-post fra selgerens egen konto (steg 3–4) – bygget, sending av til godkjenning
 
 - [x] Avtalevakt-diagnostikk RBAC-only (venter: Simen roterer hemmelighet)
+
+## Tilgang – venter på Thomas (09.12.2026)
+- Koble Bestillinger-reglene til selskapsavgrenset sjekk: 2 BusBar-brukere mister listeinnsyn i MCS Service-bestillinger (én beholder 1 deltakelse).
+- Gammel admin-snarvei: Sindre og Mats får Fagstøtte/HMS kun via den; krever eksplisitt rettighet før fjerning.
+- Duplisert «Ressursplan»-rolle: rollen med security.view brukes av 1 medlemskap; sammenslåing fjerner security.view for den personen.
+- Innlogget nettlesertest av Personer-kortet.

@@ -140,6 +140,31 @@ export type Database = {
         }
         Relationships: []
       }
+      access_snapshots: {
+        Row: {
+          id: string
+          label: string
+          rows: NonNullable<Json>
+          taken_at: string
+          taken_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          label: string
+          rows: NonNullable<Json>
+          taken_at?: string
+          taken_by?: string | null
+        }
+        Update: {
+          id?: string
+          label?: string
+          rows?: NonNullable<Json>
+          taken_at?: string
+          taken_by?: string | null
+        }
+        Relationships: []
+      }
       activity_log: {
         Row: {
           action: string
@@ -20455,6 +20480,18 @@ export type Database = {
       }
     }
     Functions: {
+      _access_matrix: {
+        Args: { _account?: string }
+        Returns: {
+          allowed: boolean
+          auth_user_id: string
+          company_id: string
+          module_key: string
+          server_allowed: boolean
+          source: string
+          user_account_id: string
+        }[]
+      }
       _central_calendar_eligible: {
         Args: { _company: string; _tech: string }
         Returns: string
@@ -20479,6 +20516,18 @@ export type Database = {
       }
       _ofp_safe_sync: { Args: { _sid: string }; Returns: undefined }
       _register_actor: { Args: Record<PropertyKey, never>; Returns: string }
+      access_snapshot_diff: {
+        Args: { _after: string; _before: string }
+        Returns: {
+          after_allowed: boolean
+          after_source: string
+          before_allowed: boolean
+          before_source: string
+          company_id: string
+          module_key: string
+          user_account_id: string
+        }[]
+      }
       account_auth_user: { Args: { _account: string }; Returns: string }
       activate_central_calendar: {
         Args: { _company: string; _phrase: string; _tech: string }
@@ -20491,6 +20540,16 @@ export type Database = {
       activity_entity_company: {
         Args: { _commercial_case: string; _id: string; _type: string }
         Returns: string
+      }
+      admin_effective_module_access: {
+        Args: { _account: string }
+        Returns: {
+          allowed: boolean
+          company_id: string
+          module_key: string
+          server_allowed: boolean
+          source: string
+        }[]
       }
       admin_tier_shadow_diff: {
         Args: Record<PropertyKey, never>
@@ -20569,6 +20628,10 @@ export type Database = {
         Returns: boolean
       }
       can_access_document_export: { Args: { _id: string }; Returns: boolean }
+      can_access_order_company: {
+        Args: { _company_id: string; _uid: string }
+        Returns: boolean
+      }
       can_access_orders_module: { Args: { _uid: string }; Returns: boolean }
       can_access_record: {
         Args: {
@@ -22213,6 +22276,7 @@ export type Database = {
         Returns: Json
       }
       sync_order_participants: { Args: { _sid: string }; Returns: undefined }
+      take_access_snapshot: { Args: { _label: string }; Returns: string }
       task_company_id: { Args: { _id: string }; Returns: string }
       technician_module_access: {
         Args: { _level?: string; _technician_user: string; _uid: string }
