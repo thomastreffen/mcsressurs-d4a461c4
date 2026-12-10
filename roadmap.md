@@ -1,5 +1,6 @@
 # Konsernutrulling – 10. desember 2026
-- [ ] P1: selskapsavgrenset lesing av jobbvedlegg, gjennomgang av øvrige anonyme oppslag, avdelingsavgrensning
+- [x] Fase 3: selskapsavgrenset lesing av jobbvedlegg, Bestillinger i eget selskap, 112 anonyme interne funksjoner stengt, Ressursplan-visning skriver aldri (live DB; app krever publisering)
+- [ ] Fase 3 rest: avdelingsavgrensning, skriving av vedlegg på tvers, 63 gjenstående anonyme funksjoner, legacy global admin – venter godkjenning
 - [x] Godkjent P0: tilbuds-PDF bruker caller-RLS og objekt/selskap/handling, portalinvitasjon fail-closed, tre interne RPC-er stengt anonymt, eksakt vedleggssignering og loggredaksjon målrettet deployet; ingen generell publisering.
 - [x] P0 vedlegg (F05): publisert med vedleggsbro, arkivet privat, gammel lenke 200→400, 310 filer bevart. Innlogget kontroll som ekte ansatt gjenstår (Thomas).
 - [x] Permanent portalinvitasjon: objekt-/mottakerbundet, direkte levering, ingen lenke til inviterende; 0 tidligere portalbrukere, ingen tilbakekalling nødvendig. UI krever publisering.

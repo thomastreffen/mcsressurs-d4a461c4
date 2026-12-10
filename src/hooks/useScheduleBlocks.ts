@@ -187,16 +187,11 @@ export function useScheduleBlocks(
         }
       }
 
-      // Fire-and-forget cleanup via server-side function
-      if (orphanIds.length > 0 || ghostRows.length > 0) {
-        if (ghostRows.length > 0) {
-          console.warn("[ScheduleBlocks] Filtered ghost blocks (linked event deleted/missing)", {
-            count: ghostRows.length,
-            ids: ghostRows.map((r) => r.id),
-          });
-        }
-        supabase.rpc("sweep_orphan_schedule_blocks").then(({ error: cleanupErr }) => {
-          if (cleanupErr) console.error("[ScheduleBlocks] Orphan sweep error:", cleanupErr);
+      // Reading the plan never writes: global orphan cleanup runs only in the
+      // server-side sweep job, never as a side effect of viewing history.
+      if (ghostRows.length > 0) {
+        console.warn("[ScheduleBlocks] Filtered ghost blocks (linked event deleted/missing)", {
+          count: ghostRows.length,
         });
       }
 

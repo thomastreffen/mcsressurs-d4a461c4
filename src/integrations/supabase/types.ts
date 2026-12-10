@@ -20735,6 +20735,10 @@ export type Database = {
         Args: { _company_id: string; _uid: string }
         Returns: boolean
       }
+      can_read_job_attachment: {
+        Args: { _name: string; _owner: string }
+        Returns: boolean
+      }
       can_view_planning_finance: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -21789,6 +21793,13 @@ export type Database = {
         Returns: boolean
       }
       is_super_admin: { Args: { _auth_user_id: string }; Returns: boolean }
+      job_attachment_scope: {
+        Args: { _name: string }
+        Returns: {
+          company_id: string
+          event_id: string
+        }[]
+      }
       job_task_company_id: { Args: { _id: string }; Returns: string }
       lead_company_id: { Args: { _id: string }; Returns: string }
       lead_customer_search: {

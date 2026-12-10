@@ -1065,6 +1065,13 @@
       "when": 1796899922235,
       "tag": "0151_hide_portal_invitation_hash",
       "breakpoints": true
+    },
+    {
+      "idx": 152,
+      "version": "7",
+      "when": 1796903149730,
+      "tag": "0152_phase3_company_isolation",
+      "breakpoints": true
     }
   ]
 }
