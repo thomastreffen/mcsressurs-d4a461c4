@@ -20743,6 +20743,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      can_write_job_attachment: { Args: { _name: string }; Returns: boolean }
       central_calendar_api_smoke_proven: {
         Args: { _company: string }
         Returns: boolean

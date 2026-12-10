@@ -1072,6 +1072,13 @@
       "when": 1796903149730,
       "tag": "0152_phase3_company_isolation",
       "breakpoints": true
+    },
+    {
+      "idx": 153,
+      "version": "7",
+      "when": 1796905784981,
+      "tag": "0153_phase3b_upload_scope_and_anon_helpers",
+      "breakpoints": true
     }
   ]
 }

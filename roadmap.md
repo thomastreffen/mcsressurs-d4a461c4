@@ -193,3 +193,6 @@
 - Gammel admin-snarvei: Sindre og Mats får Fagstøtte/HMS kun via den; krever eksplisitt rettighet før fjerning.
 - Duplisert «Ressursplan»-rolle: rollen med security.view brukes av 1 medlemskap; sammenslåing fjerner security.view for den personen.
 - Innlogget nettlesertest av Personer-kortet.
+
+- [x] Fase 3B: opplasting selskapsavgrenset, 28 anonyme interne funksjoner stengt
+- [ ] Venter Thomas: avdelingsdata/håndheving, eldre admin Sindre/Mats, Andre Midtgards rester
