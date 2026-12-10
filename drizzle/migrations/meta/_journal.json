@@ -1044,6 +1044,27 @@
       "when": 1796892671739,
       "tag": "0148_p0_offer_pdf_action_authorization",
       "breakpoints": true
+    },
+    {
+      "idx": 149,
+      "version": "7",
+      "when": 1796899680888,
+      "tag": "0149_secure_portal_invitations",
+      "breakpoints": true
+    },
+    {
+      "idx": 150,
+      "version": "7",
+      "when": 1796899735720,
+      "tag": "0150_fix_portal_invitation_audit",
+      "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "7",
+      "when": 1796899922235,
+      "tag": "0151_hide_portal_invitation_hash",
+      "breakpoints": true
     }
   ]
 }

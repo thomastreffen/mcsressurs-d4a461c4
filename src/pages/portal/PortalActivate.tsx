@@ -3,130 +3,70 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Loader2, CheckCircle, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { readInvitationToken, INVITATION_STORAGE_KEY } from "@/lib/portal-invitation";
 
+const ERRORS: Record<string, string> = {
+  email_mismatch: "Du er innlogget med en annen e-postadresse enn invitasjonen gjelder. Logg ut og bruk adressen invitasjonen ble sendt til.",
+  invalid_invitation: "Invitasjonen er ugyldig, allerede brukt, tilbakekalt eller utløpt. Be om en ny invitasjon.",
+  email_bound_to_other_customer: "E-postadressen er knyttet til en annen kunde. Ta kontakt med MCS.",
+};
+
+/** Accepts only a recipient-bound invitation: the signed-in, verified e-mail must match the invitation. */
 export default function PortalActivate() {
   const navigate = useNavigate();
-  const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
+  const [status, setStatus] = useState<"loading" | "signin" | "sent" | "success" | "error">("loading");
   const [errorMsg, setErrorMsg] = useState("");
+  const [email, setEmail] = useState("");
 
   useEffect(() => {
-    const activate = async () => {
-      try {
-        // Wait for Supabase to process the magic link token from URL
-        const { data: { session }, error } = await supabase.auth.getSession();
-
-        if (error) throw error;
-
-        if (!session) {
-          // Try to exchange token from URL hash
-          const hashParams = new URLSearchParams(window.location.hash.substring(1));
-          const accessToken = hashParams.get("access_token");
-          const refreshToken = hashParams.get("refresh_token");
-
-          if (accessToken && refreshToken) {
-            const { error: setErr } = await supabase.auth.setSession({
-              access_token: accessToken,
-              refresh_token: refreshToken,
-            });
-            if (setErr) throw setErr;
-          } else {
-            // Wait a moment for auth state to settle
-            await new Promise((r) => setTimeout(r, 1500));
-            const { data: { session: retrySession } } = await supabase.auth.getSession();
-            if (!retrySession) {
-              throw new Error("Kunne ikke aktivere kontoen. Lenken kan ha utløpt.");
-            }
-          }
-        }
-
-        // Get current session after potential exchange
-        const { data: { session: currentSession } } = await supabase.auth.getSession();
-        if (!currentSession?.user) {
-          throw new Error("Ingen aktiv sesjon funnet.");
-        }
-
-        const userId = currentSession.user.id;
-        const userEmail = currentSession.user.email;
-
-        // Activate portal user record
-        const { error: updateErr } = await supabase
-          .from("customer_portal_users")
-          .update({
-            status: "active",
-            activated_at: new Date().toISOString(),
-            auth_user_id: userId,
-            last_login_at: new Date().toISOString(),
-          })
-          .eq("email", userEmail?.toLowerCase());
-
-        if (updateErr) {
-          console.warn("Portal user update:", updateErr.message);
-        }
-
-        setStatus("success");
-
-        // Redirect to portal after brief success display
-        setTimeout(() => navigate("/portal", { replace: true }), 1500);
-      } catch (err: any) {
-        console.error("Activation error:", err);
-        setErrorMsg(err.message || "En feil oppstod");
+    const token = readInvitationToken(window.location.hash, localStorage);
+    if (window.location.hash.includes("invitation=")) history.replaceState(null, "", window.location.pathname);
+    if (!token) { setErrorMsg(ERRORS.invalid_invitation); setStatus("error"); return; }
+    (async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) { setStatus("signin"); return; }
+      const { error } = await supabase.rpc("accept_portal_invitation", { _token: token });
+      if (error) {
+        const key = Object.keys(ERRORS).find(k => error.message.includes(k));
+        setErrorMsg(ERRORS[key ?? "invalid_invitation"]);
         setStatus("error");
+        return;
       }
-    };
-
-    activate();
+      localStorage.removeItem(INVITATION_STORAGE_KEY);
+      setStatus("success");
+      setTimeout(() => navigate("/portal", { replace: true }), 1500);
+    })();
   }, [navigate]);
+
+  const sendCode = async () => {
+    const { error } = await supabase.auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { emailRedirectTo: `${window.location.origin}/portal/activate` } });
+    if (error) { setErrorMsg("Innloggingslenken kunne ikke sendes. Prøv igjen."); setStatus("error"); return; }
+    setStatus("sent");
+  };
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-4">
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center gap-6 rounded-xl border bg-card p-8 shadow-sm text-center">
-          {status === "loading" && (
-            <>
-              <Loader2 className="h-10 w-10 animate-spin text-primary" />
-              <div>
-                <h2 className="text-lg font-semibold text-card-foreground">
-                  Aktiverer tilgang...
-                </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Vennligst vent mens vi setter opp kontoen din.
-                </p>
-              </div>
-            </>
+          {status === "loading" && (<><Loader2 className="h-10 w-10 animate-spin text-primary" /><h2 className="text-lg font-semibold">Kontrollerer invitasjonen...</h2></>)}
+          {status === "signin" && (
+            <div className="w-full space-y-3 text-left">
+              <h2 className="text-lg font-semibold text-center">Bekreft e-postadressen din</h2>
+              <p className="text-sm text-muted-foreground">Skriv inn adressen invitasjonen ble sendt til. Du får en innloggingslenke på e-post.</p>
+              <Label htmlFor="portal-activate-email">E-post</Label>
+              <Input id="portal-activate-email" type="email" value={email} onChange={e => setEmail(e.target.value)} />
+              <Button className="w-full" disabled={!email} onClick={sendCode}>Send innloggingslenke</Button>
+            </div>
           )}
-
-          {status === "success" && (
-            <>
-              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">
-                <CheckCircle className="h-8 w-8 text-primary" />
-              </div>
-              <div>
-                <h2 className="text-lg font-semibold text-card-foreground">
-                  Velkommen!
-                </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Din tilgang er aktivert. Du blir nå videresendt til kundeportalen.
-                </p>
-              </div>
-            </>
-          )}
-
+          {status === "sent" && (<p role="status" className="text-sm text-muted-foreground">Sjekk e-posten din og åpne innloggingslenken i denne nettleseren for å fullføre.</p>)}
+          {status === "success" && (<><CheckCircle className="h-10 w-10 text-primary" /><h2 className="text-lg font-semibold">Tilgangen er aktivert</h2></>)}
           {status === "error" && (
             <>
-              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-destructive/10">
-                <AlertCircle className="h-8 w-8 text-destructive" />
-              </div>
-              <div>
-                <h2 className="text-lg font-semibold text-card-foreground">
-                  Noe gikk galt
-                </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {errorMsg}
-                </p>
-              </div>
-              <Button onClick={() => navigate("/portal/login")} className="mt-2">
-                Tilbake til innlogging
-              </Button>
+              <AlertCircle className="h-10 w-10 text-destructive" />
+              <p className="text-sm text-muted-foreground">{errorMsg}</p>
+              <Button onClick={() => navigate("/portal/login")}>Tilbake til innlogging</Button>
             </>
           )}
         </div>

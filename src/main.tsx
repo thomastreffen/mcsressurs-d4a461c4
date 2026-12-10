@@ -17,6 +17,7 @@ async function bootstrap() {
       import("./pwa/chunkErrorRecovery"),
       import("./pwa/buildVersion"),
       import("react-helmet-async"),
+      import("./lib/private-storage"),
     ]);
   } catch (err) {
     // A failed dynamic import is cached by the browser for this page load, so
@@ -36,7 +37,7 @@ async function bootstrap() {
     }
     return;
   }
-  const [{ default: App }, { ErrorBoundary }, { isStandalone, registerServiceWorker }, { installChunkErrorRecovery }, { APP_VERSION, APP_BUILD_TIME, APP_COMMIT }, { HelmetProvider }] = modules;
+  const [{ default: App }, { ErrorBoundary }, { isStandalone, registerServiceWorker }, { installChunkErrorRecovery }, { APP_VERSION, APP_BUILD_TIME, APP_COMMIT }, { HelmetProvider }, { installPrivateStorageBridge }] = modules;
 
   console.info("[app-version]", { version: APP_VERSION, commit: APP_COMMIT, builtAt: APP_BUILD_TIME });
 
@@ -44,6 +45,7 @@ async function bootstrap() {
     document.body.classList.add("pwa-standalone");
   }
   installChunkErrorRecovery();
+  installPrivateStorageBridge();
   registerServiceWorker();
 
   createRoot(document.getElementById("root")!).render(

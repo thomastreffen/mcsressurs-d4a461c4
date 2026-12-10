@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { fetchAttachmentBytes } from "../_shared/storage-ref.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -296,9 +297,9 @@ Deno.serve(async (req) => {
         log(`Adding ${draftAttachments.length} attachment(s) to draft`);
         for (const att of draftAttachments) {
           try {
-            const fileRes = await fetch(att.url);
+            const fileRes = await fetchAttachmentBytes(att.url, supabaseAnon, Deno.env.get("SUPABASE_URL")!);
             if (!fileRes.ok) { log(`Failed to download: ${att.name}`); continue; }
-            const fileBuffer = await fileRes.arrayBuffer();
+            const fileBuffer = fileRes.bytes!;
             const base64 = btoa(String.fromCharCode(...new Uint8Array(fileBuffer)));
             const attRes = await fetch(`${GRAPH_BASE}/me/messages/${draft.id}/attachments`, {
               method: "POST",
@@ -477,12 +478,12 @@ Deno.serve(async (req) => {
         log(`Adding ${attachmentsList.length} attachment(s) to draft`);
         for (const att of attachmentsList) {
           try {
-            const fileRes = await fetch(att.url);
+            const fileRes = await fetchAttachmentBytes(att.url, supabaseAnon, Deno.env.get("SUPABASE_URL")!);
             if (!fileRes.ok) {
               log(`Failed to download attachment: ${att.name} (${fileRes.status})`);
               continue;
             }
-            const fileBuffer = await fileRes.arrayBuffer();
+            const fileBuffer = fileRes.bytes!;
             const base64 = btoa(String.fromCharCode(...new Uint8Array(fileBuffer)));
 
             const attRes = await fetch(`${GRAPH_BASE}/me/messages/${draft.id}/attachments`, {

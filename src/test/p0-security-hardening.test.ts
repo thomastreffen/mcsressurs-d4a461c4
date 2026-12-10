@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { authorizeOfferPdf } from "../../supabase/functions/_shared/offer-pdf-access";
-import { containedPortalInvite } from "../../supabase/functions/_shared/portal-invite-containment";
 import { operationalLog } from "../../supabase/functions/_shared/operational-log";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
@@ -124,25 +123,7 @@ describe("actual PDF endpoint with completely synthetic dependencies", () => {
   });
 });
 
-describe("portal fail-closed containment and logging", () => {
-  it.each(["staff-admin", "portal-admin", "external", "technician"])("%s cannot mint a link, mutate grants or send", async () => {
-    const { c } = client();
-    const req = new Request("https://app.example.test", { method: "POST", headers: { Authorization: "Bearer synthetic" }, body: JSON.stringify({ email: "someone@example.test", project_ids: [id], account_id: "foreign" }) });
-    const res = await containedPortalInvite(req, c, cors);
-    expect(res.status).toBe(503);
-    expect(await res.json()).toMatchObject({ error: "portal_invitation_temporarily_disabled" });
-    expect(c.from).not.toHaveBeenCalled();
-    expect(c.rpc).not.toHaveBeenCalled();
-    expect((c.auth as any).admin).toBeUndefined();
-  });
-  it("anonymous portal request is rejected without object access", async () => {
-    const { c } = client();
-    expect((await containedPortalInvite(new Request("https://app.example.test", { method: "POST" }), c, cors)).status).toBe(401);
-    expect(c.auth.getClaims).not.toHaveBeenCalled();
-  });
-  it("invalid portal authentication is rejected", async () => {
-    expect((await containedPortalInvite(new Request("https://app.example.test", { method: "POST", headers: { Authorization: "Bearer invalid" } }), client({ valid: false }).c, cors)).status).toBe(401);
-  });
+describe("logging redaction", () => {
   it("sensitive or untrusted log event is redacted rather than serialized", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     operationalLog("error", "Bearer synthetic-secret person@example.test");

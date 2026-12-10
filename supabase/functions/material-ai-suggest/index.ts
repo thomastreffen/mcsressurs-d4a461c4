@@ -11,6 +11,7 @@
 //      named in description/attachment.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { fetchAttachmentBytes } from "../_shared/storage-ref.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -412,10 +413,10 @@ async function fetchAttachmentAsBase64(
       bytes = new Uint8Array(await data.arrayBuffer());
       mime = data.type || mime;
     } else if (att.url) {
-      const res = await fetch(att.url);
-      if (!res.ok) return null;
-      bytes = new Uint8Array(await res.arrayBuffer());
-      mime = res.headers.get("content-type") || mime;
+      const res = await fetchAttachmentBytes(att.url, admin, Deno.env.get("SUPABASE_URL")!);
+      if (!res.ok || !res.bytes) return null;
+      bytes = new Uint8Array(res.bytes);
+      mime = res.type || mime;
     }
     if (!bytes) return null;
 

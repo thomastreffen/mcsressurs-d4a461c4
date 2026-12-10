@@ -1,7 +1,7 @@
 # Konsernutrulling – 10. desember 2026
 - [x] Godkjent P0: tilbuds-PDF bruker caller-RLS og objekt/selskap/handling, portalinvitasjon fail-closed, tre interne RPC-er stengt anonymt, eksakt vedleggssignering og loggredaksjon målrettet deployet; ingen generell publisering.
-- [ ] P0 vedlegg (F05): 308 legacy-filer fortsatt offentlige; 16 produksjonsfiler refererer bøtten. Venter på godkjenning av kontrollert privatgjøring, leseflyt og konsekvens for gamle direktelenker; ikke flytt/overskriv historikk.
-- [ ] Portalinvitasjoner: sikker mottaker-/objektbinding og direkte levering må fulltestes før sperren kan fjernes; ingen nye invitasjoner eller credential-minting tillatt nå.
+- [ ] P0 vedlegg (F05): bro og serverendringer klare og testet; stenging av arkivet venter på svar om samtidig publisering.
+- [x] Permanent portalinvitasjon: objekt-/mottakerbundet, direkte levering, ingen lenke til inviterende; 0 tidligere portalbrukere, ingen tilbakekalling nødvendig. UI krever publisering.
 - [ ] Full innlogget live allow/deny/levering og legacy-URL-revokering: venter på eget isolert helflytmiljø og vedleggsbeslutning; preview deler produksjon.
 - [x] P0 evidens: begrenset historisk loggdekning gjennomgått skrivebeskyttet, målrettet revokeringsforslag og oppdatert risikoregister/rollback/P1-oppdrag dokumentert i .lovable/security-p0-status-2026-12-10.md; 196 tester i 24 filer og seks nettleserkontroller består.
 - [x] Ressursplan-historikk: read-only uketall/RLS/migreringshistorikk undersøkt; 41 tester og syntetisk uke 47/48/49, eldre måneder, årsskifte/selskapsbytte består. Data finnes; ingen live- eller appkodeendring.

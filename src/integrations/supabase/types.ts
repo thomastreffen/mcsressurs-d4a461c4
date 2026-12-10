@@ -6302,6 +6302,79 @@ export type Database = {
           },
         ]
       }
+      customer_portal_invitations: {
+        Row: {
+          accepted_at: string | null
+          accepted_by: string | null
+          company_id: string
+          created_at: string
+          customer_id: string
+          delivery_status: string
+          email: string
+          expires_at: string
+          full_name: string | null
+          id: string
+          invited_by: string
+          portal_role: string
+          project_ids: string[]
+          revoked_at: string | null
+          revoked_by: string | null
+          token_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          accepted_at?: string | null
+          accepted_by?: string | null
+          company_id: string
+          created_at?: string
+          customer_id: string
+          delivery_status?: string
+          email: string
+          expires_at: string
+          full_name?: string | null
+          id?: string
+          invited_by: string
+          portal_role?: string
+          project_ids?: string[]
+          revoked_at?: string | null
+          revoked_by?: string | null
+          token_hash: string
+        }
+        Update: {
+          accepted_at?: string | null
+          accepted_by?: string | null
+          company_id?: string
+          created_at?: string
+          customer_id?: string
+          delivery_status?: string
+          email?: string
+          expires_at?: string
+          full_name?: string | null
+          id?: string
+          invited_by?: string
+          portal_role?: string
+          project_ids?: string[]
+          revoked_at?: string | null
+          revoked_by?: string | null
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_portal_invitations_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "internal_companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customer_portal_invitations_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       customer_portal_project_access: {
         Row: {
           account_id: string | null
@@ -20516,6 +20589,7 @@ export type Database = {
       }
       _ofp_safe_sync: { Args: { _sid: string }; Returns: undefined }
       _register_actor: { Args: Record<PropertyKey, never>; Returns: string }
+      accept_portal_invitation: { Args: { _token: string }; Returns: Json }
       access_snapshot_diff: {
         Args: { _after: string; _before: string }
         Returns: {
@@ -20914,6 +20988,16 @@ export type Database = {
           p_unit: string
         }
         Returns: string
+      }
+      create_portal_invitation: {
+        Args: {
+          _customer_id: string
+          _email: string
+          _full_name: string
+          _portal_role: string
+          _project_ids: string[]
+        }
+        Returns: Json
       }
       create_standalone_resource_task: {
         Args: {
@@ -22144,6 +22228,10 @@ export type Database = {
         Returns: number
       }
       revoke_central_calendar: { Args: { _id: string }; Returns: boolean }
+      revoke_portal_invitation: {
+        Args: { _invitation_id: string }
+        Returns: boolean
+      }
       save_crm_account: {
         Args: {
           _account_id: string
@@ -22236,6 +22324,10 @@ export type Database = {
       }
       set_planning_wp_finance: {
         Args: { _patch: Json; _wp_id: string }
+        Returns: undefined
+      }
+      set_portal_invitation_delivery: {
+        Args: { _invitation_id: string; _status: string }
         Returns: undefined
       }
       show_limit: { Args: Record<PropertyKey, never>; Returns: number }

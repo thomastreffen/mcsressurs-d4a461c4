@@ -1,0 +1,2 @@
+REVOKE SELECT ON public.customer_portal_invitations FROM authenticated;
+GRANT SELECT (id, company_id, customer_id, email, full_name, portal_role, project_ids, invited_by, expires_at, delivery_status, accepted_at, accepted_by, revoked_at, revoked_by, created_at) ON public.customer_portal_invitations TO authenticated;

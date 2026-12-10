@@ -1,18 +1,20 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
-import { containedPortalInvite } from "../_shared/portal-invite-containment.ts";
+import { handlePortalInvite } from "../_shared/portal-invite-containment.ts";
 
-// Fail closed until object-bound recipient verification and a trusted delivery channel are verified.
-// No service-role client, Auth link generation, grants, account linking or e-mail delivery here.
+// Object- and recipient-bound invitations. The service client may only record delivery status;
+// it never mints Auth links, creates accounts or grants access. The response never contains the link.
 Deno.serve(async (req) => {
   try {
-    const client = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    const url = Deno.env.get("SUPABASE_URL")!;
+    const client = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
       global: { headers: { Authorization: req.headers.get("Authorization") || "" } },
     });
-    return await containedPortalInvite(req, client, corsHeaders);
+    const service = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    return await handlePortalInvite(req, client, service, corsHeaders);
   } catch {
-    return new Response(JSON.stringify({ error: "portal_invitation_temporarily_disabled" }), {
-      status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    return new Response(JSON.stringify({ error: "invitation_failed" }), {
+      status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
 });
