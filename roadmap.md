@@ -1,4 +1,6 @@
 # Konsernutrulling – 10. desember 2026
+- [x] Skrivebeskyttet sikkerhetsrevisjon: live metadata, kritiske PDF-/portal-kodefunn, 133 tester, 12 isolerte beviskontroller og fire anonyme UI-avslag; norsk ledelsesrapport levert uten driftsendring.
+- [ ] Sikkerhetsgate (NO-GO): P0-utbedringer, avtale-/region-/AI-bevis, MFA/offboarding, restore og full isolert autorisasjonshelflyt krever separat godkjenning; ingen publisering eller tilgangsendring utført.
 - [x] Eksplisitt Microsoft-import med radvalg, forhåndsvisning, servervalidering og create-only lagring
 - [x] Masseendring med forhåndsvisning, konfliktkontroll og audit uten rolle-/selskapsflytting
 - [x] Tydelig primær arbeidsgiver, organisasjonskvalitet og tilgang/samhandling forklart
