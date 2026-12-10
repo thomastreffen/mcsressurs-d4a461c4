@@ -1,3 +1,10 @@
+# Konsernutrulling – 10. desember 2026
+- [x] Eksplisitt Microsoft-import med radvalg, forhåndsvisning, servervalidering og create-only lagring
+- [x] Masseendring med forhåndsvisning, konfliktkontroll og audit uten rolle-/selskapsflytting
+- [x] Tydelig primær arbeidsgiver, organisasjonskvalitet og tilgang/samhandling forklart
+- [x] 117 isolerte tester i 16 filer, import/masseendring på PC og mobil med mocks, bygg OK; ingen publisering
+- [ ] Full konsernutrulling: Kim/legacy-tilknytninger, gammel Bestillinger-kontroll, avdelingsautorisasjon og ressursaksept venter på godkjent konkret migrering; se .lovable/group-rollout-status.md. Ekte import/invitasjon og innlogget helflyt er ikke testet.
+
 ## Tilgangsarkitektur (des. 2026)
 - [x] Sentralt modulregister (app + database), meny/mobil/direkte lenke fra samme svar, ukjente moduler stengt
 - [x] Endringslogg for roller, rollerettigheter og personlige tillat/avslag

@@ -36,7 +36,7 @@ export function CrossCompanyAccessCard({ authUserId, companies }: Props) {
       const { data } = await sb.from("user_accounts").select("person_id").eq("auth_user_id", authUserId).maybeSingle();
       if (!data) return null;
       const { data: ep } = await sb.from("employment_profiles")
-        .select("company_id, is_primary, internal_companies(name), departments(name)")
+        .select("company_id, is_primary, relationship_type, internal_companies(name), departments(name)")
         .eq("person_id", data.person_id).is("archived_at", null).order("is_primary", { ascending: false });
       return ep ?? [];
     },
@@ -78,7 +78,7 @@ export function CrossCompanyAccessCard({ authUserId, companies }: Props) {
     onError: (e: any) => toast.error(e.message),
   });
 
-  const homeRows = home.data ?? [];
+  const homeRows = (home.data ?? []).filter((r: any) => r.relationship_type === "employee");
   const homeIds = new Set(homeRows.map((r: any) => r.company_id));
 
   return (
@@ -98,6 +98,7 @@ export function CrossCompanyAccessCard({ authUserId, companies }: Props) {
               {r.is_primary && <Badge variant="outline" className="ml-2 text-[10px]">Primær arbeidsgiver</Badge>}
             </p>
           ))}
+          {homeRows.length > 0 && !homeRows.some((r: any) => r.is_primary) && <p className="mt-1 text-xs text-destructive">Primær arbeidsgiver er ikke registrert. Kontroller organisasjonsdata; ingen arbeidsgiver er valgt automatisk.</p>}
           {homeRows.length > 1 && <p className="mt-1 text-xs text-destructive">Registrert som ansatt i flere selskaper – kontroller om dette stemmer.</p>}
         </div>
 

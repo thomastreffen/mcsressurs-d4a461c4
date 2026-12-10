@@ -20781,6 +20781,10 @@ export type Database = {
         Args: { _expected_revision: number; _id: string }
         Returns: Json
       }
+      complete_person_import: {
+        Args: { _actor: string; _auth_user: string; _row: Json }
+        Returns: Json
+      }
       compliance_active_requirement_assessment: {
         Args: {
           _company_id: string
@@ -22001,6 +22005,10 @@ export type Database = {
       }
       planning_storage_access: { Args: { _name: string }; Returns: boolean }
       portal_user_company_id: { Args: { _id: string }; Returns: string }
+      preview_employment_bulk: {
+        Args: { _apply?: boolean; _changes: Json }
+        Returns: Json
+      }
       read_my_assigned_job: { Args: { _event: string }; Returns: Json }
       record_event_delivery: {
         Args: {

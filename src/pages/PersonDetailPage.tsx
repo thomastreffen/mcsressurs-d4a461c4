@@ -27,6 +27,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { usePermissions } from "@/hooks/usePermissions";
 import { PersonSecurityTab } from "@/components/security/PersonSecurityTab";
 import { ResetOnboardingDialog } from "@/components/person/ResetOnboardingDialog";
+import { employmentContextIssues } from "@/lib/employment-context";
 import { overrideChanges } from "@/lib/permission-overrides";
 
 interface PersonData {
@@ -85,6 +86,7 @@ interface EmploymentProfileRow {
   archived_at: string | null;
   relationship_type: string;
   include_in_hms_people: boolean;
+  is_primary: boolean;
 }
 
 const RELATIONSHIP_TYPES: { value: string; label: string }[] = [
@@ -157,7 +159,7 @@ export default function PersonDetailPage() {
 
     setPerson(pData as any);
     const epList = (allEpData as any[]) || [];
-    setEmployment(epList[0] || null);
+    setEmployment(epList.find((e: any) => e.is_primary && !e.archived_at) || (epList.length === 1 ? epList[0] : null));
     setAccount(uaData as any);
     setRoles((rolesData as any[]) || []);
 
@@ -180,6 +182,7 @@ export default function PersonDetailPage() {
       archived_at: ep.archived_at,
       relationship_type: ep.relationship_type ?? "employee",
       include_in_hms_people: ep.include_in_hms_people ?? true,
+      is_primary: ep.is_primary === true,
     })));
 
     if (uaData) {
@@ -572,7 +575,9 @@ export default function PersonDetailPage() {
           <TabsContent value="org">
             <div className="rounded-lg border p-4 sm:p-6 space-y-5 max-w-2xl">
               <div>
-                <h3 className="text-sm font-medium mb-3">Tilknyttede selskaper</h3>
+                <h3 className="text-sm font-medium mb-3">Arbeidsgiver og tilknytninger</h3>
+                <p className="text-sm text-muted-foreground mb-3">Her registreres faktisk tilknytning, ikke ekstra systemtilgang. En ekstern tilgang er ikke en ansettelse. Tilgang til andre selskaper administreres separat under Rettigheter.</p>
+                {employmentContextIssues(allEmployments).map(issue => <p key={issue} className="mb-2 text-sm text-destructive">{issue}</p>)}
                 {allEmployments.length === 0 ? (
                   <p className="text-sm text-muted-foreground">Ingen selskaper tilknyttet.</p>
                 ) : (
@@ -581,7 +586,8 @@ export default function PersonDetailPage() {
                       <div key={ep.id} className="rounded-md border border-border p-3 space-y-2">
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <p className="text-sm font-medium">{ep.company_name}</p>
+                            <p className="text-sm font-medium">{ep.company_name} {ep.is_primary && <Badge variant="outline">Primærtilknytning</Badge>}</p>
+                            <p className="text-xs text-muted-foreground">{RELATIONSHIP_TYPES.find(t => t.value === ep.relationship_type)?.label || "Ukjent tilknytning"}</p>
                             <p className="text-xs text-muted-foreground">
                               {ep.department_name || "Ingen avdeling"}
                               {ep.is_plannable_resource && " · Planleggbar"}
@@ -832,6 +838,12 @@ export default function PersonDetailPage() {
           {/* Permissions Tab – flat Tripletex-style */}
           {account && (
             <TabsContent value="permissions">
+              <div className="rounded-lg border p-4 mb-5 text-sm space-y-2">
+                <p><strong>Rolle – hva:</strong> Profilen gir standardrettigheter; personlige tillatelser og avslag overstyrer disse.</p>
+                <p><strong>Tilgangsomfang – hvor:</strong> Selskap og avdeling avgrenser tilgangen. En rolle eller arbeidsgiver gir ikke automatisk innsyn i andre selskaper.</p>
+                <p><strong>Samhandling – hvem:</strong> Inviterte deltakere ser bare relevante bestillinger og prosjekter. En oppgave eller ressursforespørsel er ikke en reservasjon i Ressursplan.</p>
+                <p>HMS-synlighet og planleggbarhet beskriver personen, ikke systemtilgang. Se effektiv tilgang og kilde nedenfor før du lagrer.</p>
+              </div>
               <PermissionsPanel
                 userAccountId={account.id}
                 roles={roles}

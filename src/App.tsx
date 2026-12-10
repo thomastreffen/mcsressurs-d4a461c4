@@ -81,6 +81,7 @@ import ContractDetail from "./pages/ContractDetail";
 import ContractCronPage from "./pages/ContractCronPage";
 import EmployeesPage from "./pages/EmployeesPage";
 import EmployeeImportPage from "./pages/EmployeeImportPage";
+import PeopleBulkEditPage from "./pages/PeopleBulkEditPage";
 import PersonnelDetailPage from "./pages/PersonnelDetailPage";
 import CustomersPage from "./pages/CustomersPage";
 import CustomerNewPage from "./pages/CustomerNewPage";
@@ -494,6 +495,7 @@ const App = () => (
                   </ProtectedRoute>
                 }
               />
+              <Route path="/admin/personer/masseendring" element={<ProtectedRoute requiredRoles={["super_admin"]}><PeopleBulkEditPage /></ProtectedRoute>} />
               <Route
                 path="/admin/personer/:id"
                 element={

@@ -1,0 +1,5 @@
+import {it,expect} from 'vitest';
+import {primaryEmployment,employmentContextIssues} from '@/lib/employment-context';
+it('arbeidsgiver velges bare fra én aktiv primæransettelse',()=>{const p={is_primary:true,relationship_type:'employee'};expect(primaryEmployment([{is_primary:false,relationship_type:'external_access'},p])).toBe(p);expect(primaryEmployment([{...p,archived_at:'2026-01-01'}])).toBeNull();});
+it('Kim-lignende ekstern planleggbar tilknytning blir aldri en arbeidsgiver',()=>{const profiles=[{is_primary:false,relationship_type:'external_access'}];expect(primaryEmployment(profiles)).toBeNull();expect(employmentContextIssues(profiles)).toHaveLength(2);});
+it('flere primære eller ikke-ansatt primær krever kontroll',()=>{expect(primaryEmployment([{is_primary:true,relationship_type:'employee'},{is_primary:true,relationship_type:'employee'}])).toBeNull();expect(employmentContextIssues([{is_primary:true,relationship_type:'contractor'}])[0]).toContain('ikke registrert som ansatt');});

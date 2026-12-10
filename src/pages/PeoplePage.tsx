@@ -19,6 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { CreatePersonDialog } from "@/components/CreatePersonDialog";
 import { useCompanyContext } from "@/hooks/useCompanyContext";
 import { useAuth } from "@/hooks/useAuth";
+import { primaryEmployment } from "@/lib/employment-context";
 import { PersonLoginLinkReview } from "@/components/admin/PersonLoginLinkReview";
 
 interface PersonRow {
@@ -82,7 +83,7 @@ export default function PeoplePage() {
       { data: departments },
     ] = await Promise.all([
       supabase.from("people").select("id, full_name, email, is_active, created_at").order("full_name"),
-      supabase.from("employment_profiles").select("person_id, company_id, department_id, is_plannable_resource, archived_at, trade_certificate_type"),
+      supabase.from("employment_profiles").select("person_id, company_id, department_id, is_primary, relationship_type, is_plannable_resource, archived_at, trade_certificate_type"),
       supabase.from("user_accounts").select("id, person_id, auth_user_id, is_active"),
       supabase.from("user_roles_v2").select("user_account_id, role_id"),
       supabase.from("roles").select("id, name"),
@@ -118,8 +119,8 @@ export default function PeoplePage() {
     const rows: PersonRow[] = (peopleData as any[] || []).map((p: any) => {
       const eps = profilesByPerson.get(p.id) || [];
       const ep = effectiveCompanyId
-        ? eps.find((e: any) => e.company_id === effectiveCompanyId) || eps[0]
-        : eps[0];
+        ? eps.find((e: any) => e.company_id === effectiveCompanyId)
+        : primaryEmployment(eps);
       const ua = accountMap.get(p.id);
       return {
         id: p.id,
@@ -231,6 +232,7 @@ export default function PeoplePage() {
             <Switch checked={showArchived} onCheckedChange={setShowArchived} />
           </div>
 
+          {isSuperAdmin && <Button variant="outline" size="sm" onClick={() => navigate("/admin/personer/masseendring")}>Masseendring</Button>}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button size="sm" className="gap-1.5">
@@ -276,7 +278,7 @@ export default function PeoplePage() {
               <TableRow>
                 <TableHead>Navn</TableHead>
                 <TableHead className="hidden sm:table-cell">Rolle(r)</TableHead>
-                <TableHead className="hidden md:table-cell">Firma</TableHead>
+                <TableHead className="hidden md:table-cell">{effectiveCompanyId ? "Tilknytning i selskapet" : "Primær arbeidsgiver"}</TableHead>
                 <TableHead className="hidden lg:table-cell">Avdeling</TableHead>
                 <TableHead className="text-center">Planleggbar</TableHead>
                 <TableHead className="text-center">Status</TableHead>
@@ -310,7 +312,7 @@ export default function PeoplePage() {
                   <TableCell className="hidden md:table-cell">
                     <div className="flex items-center gap-1">
                       <span className="text-sm text-muted-foreground">
-                        {person.company_name || "–"}
+                        {person.company_name || "Primær ikke registrert"}
                       </span>
                       {person.company_count > 1 && (
                         <Badge variant="outline" className="text-[9px]">+{person.company_count - 1}</Badge>
