@@ -1,0 +1,1 @@
+- Portal invitation stays fail-closed until object-bound recipient verification and trusted direct delivery are verified; never mint or return another user's Auth credentials to the inviter. Why: invitations must not enable impersonation or cross-account grants.

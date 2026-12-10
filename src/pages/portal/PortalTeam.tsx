@@ -1,16 +1,10 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { usePortal } from "@/hooks/usePortal";
-import { Users, Mail, Send, Loader2, UserPlus } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Users, UserPlus } from "lucide-react";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
-} from "@/components/ui/dialog";
-import { toast } from "sonner";
 
 interface TeamMember {
   id: string;
@@ -25,10 +19,6 @@ export default function PortalTeam() {
   const { user, isCustomerAdmin } = usePortal();
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
-  const [inviteOpen, setInviteOpen] = useState(false);
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteName, setInviteName] = useState("");
-  const [inviting, setInviting] = useState(false);
 
   const loadMembers = async () => {
     if (!user?.accountId) { setLoading(false); return; }
@@ -44,36 +34,6 @@ export default function PortalTeam() {
   };
 
   useEffect(() => { loadMembers(); }, [user]);
-
-  const handleInvite = async () => {
-    if (!inviteEmail.trim() || !user?.accountId) return;
-    setInviting(true);
-
-    try {
-      const { data, error } = await supabase.functions.invoke("customer-portal-invite", {
-        body: {
-          email: inviteEmail.trim(),
-          full_name: inviteName.trim() || null,
-          account_id: user.accountId,
-          portal_role: "customer_user",
-          invited_by_portal_user: true,
-        },
-      });
-
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
-
-      toast.success("Invitasjon sendt!");
-      setInviteOpen(false);
-      setInviteEmail("");
-      setInviteName("");
-      loadMembers();
-    } catch (err: any) {
-      toast.error(err.message || "Kunne ikke sende invitasjon");
-    } finally {
-      setInviting(false);
-    }
-  };
 
   const roleLabel = (r: string) => {
     switch (r) {
@@ -95,11 +55,15 @@ export default function PortalTeam() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-xl font-semibold text-foreground">Teammedlemmer</h2>
-        <Button onClick={() => setInviteOpen(true)} size="sm">
+        <Button disabled size="sm" title="Nye portalinvitasjoner er midlertidig sperret av sikkerhetshensyn">
           <UserPlus className="mr-1.5 h-4 w-4" />
           Inviter bruker
         </Button>
       </div>
+
+      <p role="status" className="text-sm text-muted-foreground">
+        Nye portalinvitasjoner er midlertidig sperret av sikkerhetshensyn. Eksisterende portaltilgang er ikke endret.
+      </p>
 
       {loading ? (
         <div className="animate-pulse space-y-3">
@@ -145,41 +109,7 @@ export default function PortalTeam() {
         </div>
       )}
 
-      <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Inviter teammedlem</DialogTitle>
-            <DialogDescription>
-              Personen mottar en innloggingslenke per e-post.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="space-y-2">
-              <Label>E-post *</Label>
-              <Input
-                type="email"
-                placeholder="kollega@firma.no"
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Navn</Label>
-              <Input
-                placeholder="Ola Nordmann"
-                value={inviteName}
-                onChange={(e) => setInviteName(e.target.value)}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button onClick={handleInvite} disabled={inviting || !inviteEmail.trim()}>
-              {inviting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-              Send invitasjon
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+
     </div>
   );
 }

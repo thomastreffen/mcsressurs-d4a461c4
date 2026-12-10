@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { operationalLog, redactedWebhookEvidence } from "../../supabase/functions/_shared/operational-log";
 
 /** Actual handler executed with no real network/database access. */
 function fixture() {
@@ -21,6 +22,7 @@ function fixture() {
   const source = readFileSync(process.env.WEBHOOK_SOURCE_FILE || "supabase/functions/graph-webhook-inbound/index.ts", "utf8").replace(/^import .*;\s*$/gm, "").replace(/^export \{ processMessage \};\s*$/gm, "");
   const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
   vm.runInNewContext(js, {
+    operationalLog, redactedWebhookEvidence,
     Deno: { serve: (fn: typeof handler) => { handler = fn; }, env: { get: () => "isolated" } },
     createClient: () => db, fetch: async (url: string) => {
       network.push(url);

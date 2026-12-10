@@ -1,3 +1,4 @@
+import { operationalLog } from "../_shared/operational-log.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { encode as encodeBase64 } from "https://deno.land/std@0.168.0/encoding/base64.ts";
@@ -49,13 +50,11 @@ async function downloadDocument(
   const fetchMs = Date.now() - t0;
 
   if (error || !data) {
-    console.error(`[analyze-document] rid=${requestId} download failed:`, error);
+    operationalLog("error", "ANALYZE_DOCUMENT_RID_DOWNLOAD_FAILED");
     return { fileData: null, fetchMs, error: "Kunne ikke laste ned filen fra lagring" };
   }
 
-  console.info(
-    `[analyze-document] rid=${requestId} downloaded in ${fetchMs}ms, type=${data.type}, size=${data.size}`,
-  );
+  operationalLog("info", "ANALYZE_DOCUMENT_RID_DOWNLOADED_IN_MS_TYPE_SIZE");
   return { fileData: data, fetchMs, error: null };
 }
 
@@ -208,7 +207,7 @@ async function callAi(
   if (!aiResponse.ok) {
     const aiStatus = aiResponse.status;
     const errText = await aiResponse.text();
-    console.error(`[analyze-document] rid=${requestId} AI error ${aiStatus}: ${errText}`);
+    operationalLog("error", "ANALYZE_DOCUMENT_RID_AI_ERROR");
 
     if (aiStatus === 429) {
       return { result: null, aiMs, errorResponse: jsonError(requestId, "RATE_LIMIT", "For mange forespørsler. Prøv igjen om litt.", 429) };
@@ -225,7 +224,7 @@ async function callAi(
   const aiResult = await aiResponse.json();
   const toolCall = aiResult.choices?.[0]?.message?.tool_calls?.[0];
   if (!toolCall) {
-    console.error(`[analyze-document] rid=${requestId} no tool_call in response`);
+    operationalLog("error", "ANALYZE_DOCUMENT_RID_NO_TOOL_CALL_IN_RESPONSE");
     return { result: null, aiMs, errorResponse: jsonError(requestId, "AI_NO_OUTPUT", "AI returnerte ikke strukturert resultat. Prøv igjen.", 502) };
   }
 
@@ -234,7 +233,7 @@ async function callAi(
   try {
     parsed = JSON.parse(toolCall.function.arguments);
   } catch (parseErr) {
-    console.error(`[analyze-document] rid=${requestId} JSON.parse failed:`, parseErr, "raw:", toolCall.function.arguments);
+    operationalLog("error", "ANALYZE_DOCUMENT_RID_JSON_PARSE_FAILED");
     return {
       result: null,
       aiMs,
@@ -276,7 +275,7 @@ async function saveAnalysis(
   });
 
   if (insertErr) {
-    console.error(`[analyze-document] rid=${requestId} insert error:`, insertErr);
+    operationalLog("error", "ANALYZE_DOCUMENT_RID_INSERT_ERROR");
     return jsonError(requestId, "DB_ERROR", "Kunne ikke lagre analyseresultat", 500);
   }
   return null;
@@ -330,9 +329,7 @@ serve(async (req) => {
       return jsonError(requestId, "VALIDATION", "document_id og analysis_type er påkrevd");
     }
 
-    console.info(
-      `[analyze-document] rid=${requestId} user=${userId} doc=${document_id} job=${job_id} type=${analysis_type}`,
-    );
+    operationalLog("info", "ANALYZE_DOCUMENT_RID_USER_DOC_JOB_TYPE");
 
     // ── Fetch document metadata ──
     step = "fetch_doc";
@@ -352,7 +349,7 @@ serve(async (req) => {
     // ── Manual text fallback ──
     if (manual_text && typeof manual_text === "string" && manual_text.trim().length > 0) {
       step = "manual_text";
-      console.info(`[analyze-document] rid=${requestId} using manual_text (${manual_text.length} chars)`);
+      operationalLog("info", "ANALYZE_DOCUMENT_RID_USING_MANUAL_TEXT_CHARS");
       userContent = buildUserContentFromText(prompt, manual_text);
     } else {
       // ── Download file from storage ──
@@ -400,13 +397,11 @@ serve(async (req) => {
         // Try local text extraction first
         step = "pdf_text_extract";
         const extractedText = extractPdfText(arrayBuf);
-        console.info(
-          `[analyze-document] rid=${requestId} PDF text extraction: ${extractedText.length} chars`,
-        );
+        operationalLog("info", "ANALYZE_DOCUMENT_RID_PDF_TEXT_EXTRACTION_CHARS");
 
         if (extractedText.length >= MIN_PDF_TEXT_CHARS) {
           // Good text content – send as plain text (faster, more reliable)
-          console.info(`[analyze-document] rid=${requestId} using extracted PDF text`);
+          operationalLog("info", "ANALYZE_DOCUMENT_RID_USING_EXTRACTED_PDF_TEXT");
           userContent = buildUserContentFromText(prompt, extractedText);
         } else if (extractedText.length > 0 && extractedText.length < MIN_PDF_TEXT_CHARS) {
           // Too little text – likely scanned
@@ -417,9 +412,7 @@ serve(async (req) => {
           );
         } else {
           // No text extracted at all – fall back to base64 PDF via AI vision
-          console.warn(
-            `[analyze-document] rid=${requestId} no text extracted, falling back to base64 PDF`,
-          );
+          operationalLog("warn", "ANALYZE_DOCUMENT_RID_NO_TEXT_EXTRACTED_FALLING_BACK_TO_BASE64_PDF");
           step = "pdf_base64_fallback";
           const base64 = encodeBase64(new Uint8Array(arrayBuf));
           userContent = [
@@ -463,7 +456,7 @@ serve(async (req) => {
     );
     if (errorResponse) return errorResponse;
 
-    console.info(`[analyze-document] rid=${requestId} AI ok in ${aiMs}ms`);
+    operationalLog("info", "ANALYZE_DOCUMENT_RID_AI_OK_IN_MS");
 
     // ── Save analysis ──
     step = "save";
@@ -482,7 +475,7 @@ serve(async (req) => {
     if (saveErr) return saveErr;
 
     const totalMs = Date.now() - t0;
-    console.info(`[analyze-document] rid=${requestId} done in ${totalMs}ms (ai=${aiMs}ms)`);
+    operationalLog("info", "ANALYZE_DOCUMENT_RID_DONE_IN_MS_AI_MS");
 
     return new Response(
       JSON.stringify({ ok: true, requestId, analysis: result.parsed }),
@@ -490,10 +483,10 @@ serve(async (req) => {
     );
   } catch (err: any) {
     if (err.name === "AbortError") {
-      console.error(`[analyze-document] rid=${requestId} timeout at step=${step}`);
+      operationalLog("error", "ANALYZE_DOCUMENT_RID_TIMEOUT_AT_STEP");
       return jsonError(requestId, "AI_TIMEOUT", "AI-analyse tok for lang tid. Prøv igjen.", 504);
     }
-    console.error(`[analyze-document] rid=${requestId} step=${step} error:`, err);
-    return jsonError(requestId, "INTERNAL_ERROR", err.message || "Intern feil", 500);
+    operationalLog("error", "ANALYZE_DOCUMENT_RID_STEP_ERROR");
+    return jsonError(requestId, "INTERNAL_ERROR", "Intern feil", 500);
   }
 });

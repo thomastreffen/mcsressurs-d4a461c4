@@ -1,3 +1,4 @@
+import { operationalLog } from "../_shared/operational-log.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -57,7 +58,7 @@ serve(async (req) => {
       .download(file_path);
 
     if (downloadError || !fileData) {
-      return new Response(JSON.stringify({ error: "Failed to download file", details: downloadError?.message }), {
+      return new Response(JSON.stringify({ error: "Failed to download file" }), {
         status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -139,7 +140,7 @@ All text should be in Norwegian where applicable.`;
         });
       }
       const errText = await aiResponse.text();
-      console.error("AI error:", status, errText);
+      operationalLog("error", "AI_ERROR");
       return new Response(JSON.stringify({ error: "AI analysis failed" }), {
         status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -154,10 +155,9 @@ All text should be in Norwegian where applicable.`;
       const jsonStr = content.replace(/```json\n?/g, "").replace(/```\n?/g, "").trim();
       parsed = JSON.parse(jsonStr);
     } catch {
-      console.error("Failed to parse AI response:", content);
+      operationalLog("error", "FAILED_TO_PARSE_AI_RESPONSE");
       return new Response(JSON.stringify({
         error: "AI returned unparseable response",
-        raw: content,
       }), {
         status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -183,8 +183,8 @@ All text should be in Norwegian where applicable.`;
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
-    console.error("extract-user-document error:", e);
-    return new Response(JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }), {
+    operationalLog("error", "EXTRACT_USER_DOCUMENT_ERROR");
+    return new Response(JSON.stringify({ error: "Document analysis failed" }), {
       status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }

@@ -1,0 +1,2 @@
+- PDF generation verifies getClaims, reads the calculation through caller RLS and requires live finance plus can_generate_offer_pdf action authorization before constructing storage privileges. Why: one object/company/action decision must precede generation.
+- Database reads and mutations use the caller bearer, company settings match the calculation company, created_by is server-resolved and file URLs expire after five minutes. Why: storage privileges must never become database or identity bypass.

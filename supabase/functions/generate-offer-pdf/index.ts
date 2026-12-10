@@ -2,36 +2,40 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { jsPDF } from "npm:jspdf@2.5.2";
 import "npm:jspdf-autotable@3.8.4";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { z } from "npm:zod@3.25.76";
+import { authorizeOfferPdf, OfferPdfAccessError } from "../_shared/offer-pdf-access.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-};
+const BodySchema = z.object({ calculation_id: z.string().uuid(), preview_only: z.boolean().optional().default(false), created_by: z.string().optional() });
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method !== "POST") return new Response(JSON.stringify({ error: "method_not_allowed" }), { status: 405, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
   try {
-    const { calculation_id, created_by, preview_only } = await req.json();
-    if (!calculation_id) throw new Error("calculation_id is required");
-
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader?.startsWith("Bearer ")) throw new OfferPdfAccessError(401, "unauthorized");
+    const parsed = BodySchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) throw new OfferPdfAccessError(400, "invalid_request");
+    const { calculation_id, preview_only } = parsed.data;
+    // The caller's bearer is pinned for ALL database reads and mutations; RLS stays authoritative.
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+      Deno.env.get("SUPABASE_ANON_KEY")!,
+      { global: { headers: { Authorization: authHeader } } }
     );
+    const { userId, calc } = await authorizeOfferPdf(supabase, authHeader, calculation_id, preview_only);
+    const storageClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
     // Fetch all data in parallel
-    const [calcRes, itemsRes, orderLinesRes, settingsRes, companyRes, countRes] = await Promise.all([
-      supabase.from("calculations").select("*").eq("id", calculation_id).single(),
+    const [itemsRes, orderLinesRes, settingsRes, companyRes, countRes] = await Promise.all([
       supabase.from("calculation_items").select("*").eq("calculation_id", calculation_id).order("type").order("title"),
       supabase.from("order_lines").select("*").eq("calculation_id", calculation_id).order("sort_order"),
-      supabase.from("settings").select("key, value"),
-      supabase.from("company_settings").select("*").limit(1).single(),
-      supabase.from("offers").select("id", { count: "exact", head: true }).eq("calculation_id", calculation_id),
+      supabase.from("settings").select("key, value").eq("key", "material_multiplier"),
+      supabase.from("company_settings").select("*").eq("id", calc.company_id).single(),
+      supabase.from("offers").select("id", { count: "exact", head: true }).eq("calculation_id", calculation_id).eq("company_id", calc.company_id),
     ]);
-
-    const calc = calcRes.data;
-    if (calcRes.error || !calc) throw new Error("Kalkulasjon ikke funnet");
+    if ([itemsRes, orderLinesRes, settingsRes, companyRes, countRes].some(r => r.error)) throw new Error("offer_source_read_failed");
 
     const legacyItems = itemsRes.data || [];
     const orderLines = orderLinesRes.data || [];
@@ -152,7 +156,7 @@ serve(async (req) => {
           logoImageData = `data:image/${ext.toLowerCase()};base64,${base64}`;
         }
       } catch (e) {
-        console.warn("Could not load logo:", e);
+        console.warn("offer_logo_unavailable");
       }
     }
 
@@ -579,17 +583,17 @@ serve(async (req) => {
     // ── PREVIEW ONLY: upload to temp path and return signed URL ──
     if (preview_only) {
       const previewPath = `${calculation_id}/preview-${Date.now()}.pdf`;
-      const { error: uploadErr } = await supabase.storage.from("calculation-attachments").upload(previewPath, pdfBytes, {
+      const { error: uploadErr } = await storageClient.storage.from("calculation-attachments").upload(previewPath, pdfBytes, {
         contentType: "application/pdf",
         upsert: true,
       });
       if (uploadErr) {
-        console.error("Preview upload error:", uploadErr);
+        console.error("offer_preview_upload_failed");
         throw new Error("Kunne ikke laste opp forhåndsvisning");
       }
-      const { data: signedData, error: signErr } = await supabase.storage.from("calculation-attachments").createSignedUrl(previewPath, 600);
+      const { data: signedData, error: signErr } = await storageClient.storage.from("calculation-attachments").createSignedUrl(previewPath, 300);
       if (signErr || !signedData?.signedUrl) {
-        console.error("Signed URL error:", signErr);
+        console.error("offer_preview_sign_failed");
         throw new Error("Kunne ikke generere forhåndsvisnings-URL");
       }
       return new Response(JSON.stringify({ pdf_url: signedData.signedUrl }), {
@@ -609,13 +613,14 @@ serve(async (req) => {
       .from("offers")
       .insert({
         calculation_id,
+        company_id: calc.company_id,
         offer_number: "",
         version,
         status: "draft",
         total_ex_vat: totalExVat,
         total_inc_vat: totalIncVat,
         generated_html_snapshot: html,
-        created_by: created_by || calc.created_by,
+        created_by: userId,
         valid_until: validUntilStr,
         lead_id: calc.lead_id || null,
         content_hash: contentHash,
@@ -623,30 +628,34 @@ serve(async (req) => {
       .select()
       .single();
 
-    if (offerErr) throw new Error("Kunne ikke opprette tilbud: " + offerErr.message);
+    if (offerErr) throw new Error("offer_create_failed");
 
     // Upload PDF to storage
     const pdfFileName = `tilbud-v${version}.pdf`;
     const storagePath = `${offer.id}/${pdfFileName}`;
-    await supabase.storage.from("calculation-attachments").upload(storagePath, pdfBytes, {
+    const { error: pdfUploadError } = await storageClient.storage.from("calculation-attachments").upload(storagePath, pdfBytes, {
       contentType: "application/pdf",
       upsert: true,
     });
+    if (pdfUploadError) throw new Error("offer_upload_failed");
 
     // Store the storage path (not a signed URL) so we can generate fresh signed URLs on demand
     const pdfStoragePath = storagePath;
 
     // Update offer with storage path
-    await supabase.from("offers").update({
+    const { error: pdfSaveError } = await supabase.from("offers").update({
       generated_pdf_url: pdfStoragePath,
     }).eq("id", offer.id);
+    if (pdfSaveError) throw new Error("offer_path_save_failed");
 
     // Generate a fresh signed URL for immediate use
-    const { data: signedUrlData } = await supabase.storage.from("calculation-attachments").createSignedUrl(storagePath, 3600);
+    const { data: signedUrlData, error: signedUrlError } = await storageClient.storage.from("calculation-attachments").createSignedUrl(storagePath, 300);
+    if (signedUrlError || !signedUrlData?.signedUrl) throw new Error("offer_sign_failed");
     const pdfUrl = signedUrlData?.signedUrl || "";
 
     // Update calculation status and updated_at to match offer creation time
-    await supabase.from("calculations").update({ status: "generated" }).eq("id", calculation_id);
+    const { error: statusError } = await supabase.from("calculations").update({ status: "generated" }).eq("id", calculation_id);
+    if (statusError) throw new Error("offer_status_save_failed");
 
     return new Response(JSON.stringify({
       offer_id: offer.id,
@@ -657,9 +666,10 @@ serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
-    console.error("generate-offer-pdf error:", e);
-    return new Response(JSON.stringify({ error: e instanceof Error ? e.message : "Ukjent feil" }), {
-      status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    const known = e instanceof OfferPdfAccessError;
+    console.error(known ? e.code : "offer_generation_failed");
+    return new Response(JSON.stringify({ error: known ? e.code : "Kunne ikke generere tilbud" }), {
+      status: known ? e.status : 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
 });

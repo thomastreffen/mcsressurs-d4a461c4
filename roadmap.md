@@ -1,8 +1,13 @@
 # Konsernutrulling – 10. desember 2026
+- [x] Godkjent P0: tilbuds-PDF bruker caller-RLS og objekt/selskap/handling, portalinvitasjon fail-closed, tre interne RPC-er stengt anonymt, eksakt vedleggssignering og loggredaksjon målrettet deployet; ingen generell publisering.
+- [ ] P0 vedlegg (F05): 308 legacy-filer fortsatt offentlige; 16 produksjonsfiler refererer bøtten. Venter på godkjenning av kontrollert privatgjøring, leseflyt og konsekvens for gamle direktelenker; ikke flytt/overskriv historikk.
+- [ ] Portalinvitasjoner: sikker mottaker-/objektbinding og direkte levering må fulltestes før sperren kan fjernes; ingen nye invitasjoner eller credential-minting tillatt nå.
+- [ ] Full innlogget live allow/deny/levering og legacy-URL-revokering: venter på eget isolert helflytmiljø og vedleggsbeslutning; preview deler produksjon.
+- [x] P0 evidens: begrenset historisk loggdekning gjennomgått skrivebeskyttet, målrettet revokeringsforslag og oppdatert risikoregister/rollback/P1-oppdrag dokumentert i .lovable/security-p0-status-2026-12-10.md; 196 tester i 24 filer og seks nettleserkontroller består.
 - [x] Ressursplan-historikk: read-only uketall/RLS/migreringshistorikk undersøkt; 41 tester og syntetisk uke 47/48/49, eldre måneder, årsskifte/selskapsbytte består. Data finnes; ingen live- eller appkodeendring.
 - [ ] Rapportert tom historikk før uke 48 er ikke reprodusert: venter på administratorens faktiske valgte selskap/person/statusfilter og autoriserte API-resultat. Lesekoblet global orphan-sweep må vurderes separat før live-feilsøking; ingen slik kjøring utført.
 - [x] Skrivebeskyttet sikkerhetsrevisjon: live metadata, kritiske PDF-/portal-kodefunn, 133 tester, 12 isolerte beviskontroller og fire anonyme UI-avslag; norsk ledelsesrapport levert uten driftsendring.
-- [ ] Sikkerhetsgate (NO-GO): P0-utbedringer, avtale-/region-/AI-bevis, MFA/offboarding, restore og full isolert autorisasjonshelflyt krever separat godkjenning; ingen publisering eller tilgangsendring utført.
+- [ ] Sikkerhetsgate (NO-GO): offentlig legacy-lagring, permanent invitasjonslevering, avtale-/region-/AI-bevis, MFA/offboarding, restore og full isolert autorisasjonshelflyt gjenstår. P0-serverbegrensningene er live; generell publisering er ikke utført.
 - [x] Eksplisitt Microsoft-import med radvalg, forhåndsvisning, servervalidering og create-only lagring
 - [x] Masseendring med forhåndsvisning, konfliktkontroll og audit uten rolle-/selskapsflytting
 - [x] Tydelig primær arbeidsgiver, organisasjonskvalitet og tilgang/samhandling forklart

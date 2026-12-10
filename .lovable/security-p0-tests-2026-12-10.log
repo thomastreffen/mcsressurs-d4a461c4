@@ -1,0 +1,68 @@
+$ vitest run "--maxWorkers=2" src/test/company-scoped-module-access.test.ts src/test/security-boundary.test.ts src/test/group-person-provisioning.test.ts src/test/group-person-import.test.ts src/test/order-recipient-security.test.ts src/test/order-recipient-selection.test.ts src/test/order-multi-recipient-delivery.test.ts src/test/file-preview-access.test.ts src/test/access-write-gates.test.ts src/test/graph-webhook-security.test.ts src/test/auth-signout.test.ts src/test/module-registry.test.ts src/test/parent-module-access.test.ts src/test/job-access.test.ts src/test/local-export.test.ts src/test/planning-external.test.ts src/test/role-scope.test.ts "src/test/p0-security-hardening.test.ts" "src/test/p0-rpc-permissions.test.ts" "src/test/p0-attachment-logging.test.ts" "src/test/p0-offer-action-sql.test.ts" src/test/order-sharing-identity-notify.test.ts src/test/offer-conversion.test.ts src/test/company-resource-rls.test.ts
+
+ RUN  v3.2.4 /dev-server
+
+ ✓ src/test/company-scoped-module-access.test.ts (6 tests) 6563ms
+ ✓ src/test/group-person-provisioning.test.ts (7 tests) 6779ms
+ ✓ src/test/p0-offer-action-sql.test.ts (8 tests) 2228ms
+ ✓ src/test/role-scope.test.ts (8 tests) 4220ms
+   ✓ same role in several companies > unique key allows one row per company scope and one global, rejects exact duplicates  2057ms
+ ✓ src/test/access-write-gates.test.ts (4 tests) 2048ms
+ ✓ src/test/p0-rpc-permissions.test.ts (10 tests) 1825ms
+ ✓ src/test/company-resource-rls.test.ts (4 tests) 1677ms
+ ✓ src/test/parent-module-access.test.ts (3 tests) 1498ms
+ ✓ src/test/order-recipient-security.test.ts (8 tests) 1579ms
+ ✓ src/test/job-access.test.ts (15 tests) 174ms
+stderr | src/test/p0-security-hardening.test.ts > actual PDF endpoint with completely synthetic dependencies > direct anonymous API request fails before creating either client
+unauthorized
+
+stderr | src/test/p0-security-hardening.test.ts > actual PDF endpoint with completely synthetic dependencies > invalid body rejected before storage privileges
+invalid_request
+
+stderr | src/test/p0-security-hardening.test.ts > actual PDF endpoint with completely synthetic dependencies > direct foreign-object request never creates privileged client
+calculation_access_denied
+
+ ✓ src/test/p0-security-hardening.test.ts (19 tests) 250ms
+stdout | src/test/graph-webhook-security.test.ts > Graph webhook actual security flow > rejects missing clientState before obtaining Graph token (regression)
+{"event":"WEBHOOK_RECEIVED"}
+
+stderr | src/test/graph-webhook-security.test.ts > Graph webhook actual security flow > rejects missing clientState before obtaining Graph token (regression)
+{"event":"REJECTED_INBOUND_NOTIFICATION_MISSING_SUBSCRIPTION_CREDENTIALS"}
+
+stdout | src/test/graph-webhook-security.test.ts > Graph webhook actual security flow > rejects wrong state/unknown subscription/unsafe resource without writes
+{"event":"WEBHOOK_RECEIVED"}
+
+stderr | src/test/graph-webhook-security.test.ts > Graph webhook actual security flow > rejects wrong state/unknown subscription/unsafe resource without writes
+{"event":"CLIENTSTATE_MISMATCH_OR_UNKNOWN_SUBSCRIPTION"}
+
+stderr | src/test/graph-webhook-security.test.ts > Graph webhook actual security flow > rejects wrong state/unknown subscription/unsafe resource without writes
+{"event":"CLIENTSTATE_MISMATCH_OR_UNKNOWN_SUBSCRIPTION"}
+
+stdout | src/test/graph-webhook-security.test.ts > Graph webhook actual security flow > matching stored subscription reaches legitimate Graph fetch; never infers company from clientState
+{"event":"WEBHOOK_RECEIVED"}
+
+stdout | src/test/graph-webhook-security.test.ts > Graph webhook actual security flow > matching stored subscription reaches legitimate Graph fetch; never infers company from clientState
+{"event":"INBOUND_MESSAGE_FETCH_START"}
+
+stderr | src/test/graph-webhook-security.test.ts > Graph webhook actual security flow > matching stored subscription reaches legitimate Graph fetch; never infers company from clientState
+{"event":"INBOUND_MESSAGE_FETCH_ERROR"}
+
+ ✓ src/test/graph-webhook-security.test.ts (4 tests) 160ms
+ ✓ src/test/p0-attachment-logging.test.ts (10 tests) 90ms
+ ✓ src/test/file-preview-access.test.ts (1 test) 48ms
+ ✓ src/test/order-multi-recipient-delivery.test.ts (8 tests) 14ms
+ ✓ src/test/security-boundary.test.ts (10 tests) 5ms
+ ✓ src/test/module-registry.test.ts (13 tests) 7ms
+ ✓ src/test/order-sharing-identity-notify.test.ts (10 tests) 6ms
+ ✓ src/test/order-recipient-selection.test.ts (13 tests) 6ms
+ ✓ src/test/planning-external.test.ts (18 tests) 5ms
+ ✓ src/test/group-person-import.test.ts (8 tests) 3ms
+ ✓ src/test/local-export.test.ts (6 tests) 5ms
+ ✓ src/test/offer-conversion.test.ts (2 tests) 2ms
+ ✓ src/test/auth-signout.test.ts (1 test) 2ms
+
+ Test Files  24 passed (24)
+      Tests  196 passed (196)
+   Start at  08:56:48
+   Duration  19.18s (transform 298ms, setup 732ms, collect 1.83s, tests 29.19s, environment 1.62s, prepare 1.12s)
+

@@ -1,3 +1,4 @@
+import { operationalLog } from "../_shared/operational-log.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireGlobalAccessManager } from "../_shared/security-boundary.ts";
 
@@ -98,7 +99,7 @@ Deno.serve(async (req) => {
         .from("fag-attachments")
         .createSignedUrl(img.path, 300);
       if (signErr || !signedData?.signedUrl) {
-        console.error("Signed URL error:", signErr);
+        operationalLog("error", "SIGNED_URL_ERROR");
         continue;
       }
       imageContents.push({
@@ -153,7 +154,7 @@ Deno.serve(async (req) => {
 
     if (!aiResponse.ok) {
       const errText = await aiResponse.text();
-      console.error("AI error:", aiResponse.status, errText);
+      operationalLog("error", "AI_ERROR");
       await serviceClient
         .from("fag_requests")
         .update({ status: "error", last_activity_at: new Date().toISOString() })
@@ -179,7 +180,7 @@ Deno.serve(async (req) => {
     try {
       parsed = JSON.parse(rawContent);
     } catch {
-      console.error("Failed to parse AI JSON:", rawContent);
+      operationalLog("error", "FAILED_TO_PARSE_AI_JSON");
       await serviceClient
         .from("fag_requests")
         .update({ status: "error", last_activity_at: new Date().toISOString() })
@@ -242,8 +243,8 @@ Deno.serve(async (req) => {
       }),
     });
   } catch (err: any) {
-    console.error("Unexpected error:", err);
-    return json({ ok: false, error: "ai_failed", message: err.message || "Ukjent feil" }, 500);
+    operationalLog("error", "UNEXPECTED_ERROR");
+    return json({ ok: false, error: "ai_failed", message: "Kunne ikke analysere bildet" }, 500);
   }
 });
 

@@ -20653,6 +20653,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      can_generate_offer_pdf: {
+        Args: { _calculation_id: string; _preview?: boolean }
+        Returns: boolean
+      }
       can_plan_for_company: {
         Args: { _company_id: string; _uid: string }
         Returns: boolean

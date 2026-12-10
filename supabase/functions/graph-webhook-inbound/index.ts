@@ -1,3 +1,4 @@
+import { operationalLog, redactedWebhookEvidence } from "../_shared/operational-log.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 // ═══════════════════════════════════════════
@@ -68,7 +69,7 @@ async function tryMatchOrderMessage(message: any, supabase: any): Promise<OrderM
   for (const h of message.internetMessageHeaders || []) {
     if (h.name === "X-MCS-Order-Msg-Token" && h.value) {
       const token = h.value.trim();
-      console.log("ORDER_MSG_STRATEGY_1_XHEADER", { token });
+      operationalLog("log", "ORDER_MSG_STRATEGY_1_XHEADER");
       const { data } = await supabase
         .from("order_form_participants")
         .select("id, submission_id, user_id, inbound_token, participant_type")
@@ -81,7 +82,7 @@ async function tryMatchOrderMessage(message: any, supabase: any): Promise<OrderM
           .select("company_id")
           .eq("id", data.submission_id)
           .single();
-        console.log("ORDER_MSG_MATCH_FOUND", { strategy: "x-header", participant_id: data.id, submission_id: data.submission_id });
+        operationalLog("log", "ORDER_MSG_MATCH_FOUND");
         return { matched: true, participant_id: data.id, submission_id: data.submission_id, company_id: sub?.company_id, user_id: data.user_id, inbound_token: data.inbound_token, match_strategy: "x-header" };
       }
     }
@@ -96,7 +97,7 @@ async function tryMatchOrderMessage(message: any, supabase: any): Promise<OrderM
   const tokenMatch = allAddrs.match(ORDER_MSG_PATTERN);
   if (tokenMatch) {
     const token = tokenMatch[1].trim();
-    console.log("ORDER_MSG_TOKEN_EXTRACTED", { token });
+    operationalLog("log", "ORDER_MSG_TOKEN_EXTRACTED");
     const { data } = await supabase
       .from("order_form_participants")
       .select("id, submission_id, user_id, inbound_token, participant_type")
@@ -109,7 +110,7 @@ async function tryMatchOrderMessage(message: any, supabase: any): Promise<OrderM
         .select("company_id")
         .eq("id", data.submission_id)
         .single();
-      console.log("ORDER_MSG_MATCH_FOUND", { strategy: "reply-to-token", participant_id: data.id, submission_id: data.submission_id });
+      operationalLog("log", "ORDER_MSG_MATCH_FOUND");
       return { matched: true, participant_id: data.id, submission_id: data.submission_id, company_id: sub?.company_id, user_id: data.user_id, inbound_token: data.inbound_token, match_strategy: "reply-to-token" };
     }
   }
@@ -123,12 +124,7 @@ async function processOrderMessageInbound(
   const senderEmail = message.from?.emailAddress?.address?.toLowerCase() || "";
   const senderName = message.from?.emailAddress?.name || senderEmail;
 
-  console.log("ORDER_MSG_INBOUND_START", {
-    submission_id: match.submission_id,
-    participant_id: match.participant_id,
-    sender: senderEmail,
-    subject: message.subject,
-  });
+  operationalLog("log", "ORDER_MSG_INBOUND_START");
 
   // Validate sender is the participant or has matching email
   const { data: participant } = await supabase
@@ -142,7 +138,7 @@ async function processOrderMessageInbound(
   }
 
   if (!participant.can_reply) {
-    console.warn("ORDER_MSG_REPLY_DENIED", { participant_id: participant.id, reason: "can_reply=false" });
+    operationalLog("warn", "ORDER_MSG_REPLY_DENIED");
     throw new Error("Participant cannot reply");
   }
 
@@ -165,7 +161,7 @@ async function processOrderMessageInbound(
   }
 
   if (!emailValid) {
-    console.error("ORDER_MSG_SENDER_MISMATCH", { expected_user_id: participant.user_id, actual_email: senderEmail });
+    operationalLog("error", "ORDER_MSG_SENDER_MISMATCH");
     throw new Error("Sender email does not match participant");
   }
 
@@ -186,7 +182,7 @@ async function processOrderMessageInbound(
   const cleanBody = stripEmailQuotes(rawBody);
 
   if (!cleanBody || cleanBody.length < 2) {
-    console.warn("ORDER_MSG_EMPTY_BODY", { submission_id: match.submission_id });
+    operationalLog("warn", "ORDER_MSG_EMPTY_BODY");
     throw new Error("Empty reply body after quote stripping");
   }
 
@@ -210,7 +206,7 @@ async function processOrderMessageInbound(
     .single();
 
   if (insertErr) {
-    console.error("ORDER_MSG_INSERT_ERROR", { error: insertErr.message });
+    operationalLog("error", "ORDER_MSG_INSERT_ERROR");
     throw new Error("Failed to insert order message: " + insertErr.message);
   }
 
@@ -220,13 +216,7 @@ async function processOrderMessageInbound(
     .update({ last_activity_at: new Date().toISOString() })
     .eq("id", match.submission_id);
 
-  console.log("ORDER_MSG_INBOUND_COMPLETE", {
-    message_id: msg!.id,
-    submission_id: match.submission_id,
-    participant: participant.name,
-    body_length: cleanBody.length,
-    match_strategy: match.match_strategy,
-  });
+  operationalLog("log", "ORDER_MSG_INBOUND_COMPLETE");
 
   return { message_id: msg!.id };
 }
@@ -245,57 +235,49 @@ async function tryMatchTaskThread(message: any, supabase: any): Promise<TaskThre
   const toAddrs = (message.toRecipients || []).map((r: any) => r.emailAddress?.address || "");
   const ccAddrs = (message.ccRecipients || []).map((r: any) => r.emailAddress?.address || "");
 
-  console.log("TASK_THREAD_MATCH_START", {
-    subject: message.subject,
-    from: message.from?.emailAddress?.address,
-    replyTo,
-    toRecipients: toAddrs,
-    ccRecipients: ccAddrs,
-    internetMessageId: message.internetMessageId,
-    hasHeaders: (message.internetMessageHeaders || []).length,
-  });
+  operationalLog("log", "TASK_THREAD_MATCH_START");
 
   // Strategy 1: X-MCS-Task-Thread-Token header
   for (const h of message.internetMessageHeaders || []) {
     if (h.name === "X-MCS-Task-Thread-Token" && h.value) {
       const token = h.value.trim();
-      console.log("TASK_THREAD_STRATEGY_1_XHEADER", { token });
+      operationalLog("log", "TASK_THREAD_STRATEGY_1_XHEADER");
       const { data, error } = await supabase
         .from("task_threads").select("id, task_id, company_id, thread_token")
         .eq("thread_token", token).maybeSingle();
-      if (error) console.error("TASK_THREAD_STRATEGY_1_DB_ERROR", error);
+      if (error) operationalLog("error", "TASK_THREAD_STRATEGY_1_DB_ERROR");
       if (data) {
-        console.log("TASK_THREAD_MATCH_FOUND", { strategy: "x-header", thread_id: data.id, task_id: data.task_id });
+        operationalLog("log", "TASK_THREAD_MATCH_FOUND");
         return { matched: true, thread_id: data.id, task_id: data.task_id, company_id: data.company_id, thread_token: data.thread_token, match_strategy: "x-header" };
       }
-      console.warn("TASK_THREAD_STRATEGY_1_NO_MATCH", { token });
+      operationalLog("warn", "TASK_THREAD_STRATEGY_1_NO_MATCH");
     }
   }
 
   // Strategy 2: task-thread+{token} in addresses
   const allAddrs = [replyTo, ...toAddrs, ...ccAddrs].join(" ");
-  console.log("TASK_THREAD_STRATEGY_2_ADDRESSES", { allAddrs });
+  operationalLog("log", "TASK_THREAD_STRATEGY_2_ADDRESSES");
   const tokenMatch = allAddrs.match(TASK_THREAD_PATTERN);
   if (tokenMatch) {
     const token = tokenMatch[1].trim();
-    console.log("TASK_THREAD_TOKEN_EXTRACTED", { token, fullMatch: tokenMatch[0], source: "addresses" });
+    operationalLog("log", "TASK_THREAD_TOKEN_EXTRACTED");
     const { data, error } = await supabase
       .from("task_threads").select("id, task_id, company_id, thread_token")
       .eq("thread_token", token).maybeSingle();
-    if (error) console.error("TASK_THREAD_STRATEGY_2_DB_ERROR", error);
+    if (error) operationalLog("error", "TASK_THREAD_STRATEGY_2_DB_ERROR");
     if (data) {
-      console.log("TASK_THREAD_MATCH_FOUND", { strategy: "reply-to-token", thread_id: data.id, task_id: data.task_id, company_id: data.company_id });
+      operationalLog("log", "TASK_THREAD_MATCH_FOUND");
       return { matched: true, thread_id: data.id, task_id: data.task_id, company_id: data.company_id, thread_token: data.thread_token, match_strategy: "reply-to-token" };
     }
-    console.warn("NO_THREAD_MATCH_FOR_TOKEN", { token });
+    operationalLog("warn", "NO_THREAD_MATCH_FOR_TOKEN");
   } else {
-    console.log("TASK_THREAD_NO_TOKEN_IN_ADDRESSES", { pattern: TASK_THREAD_PATTERN.source });
+    operationalLog("log", "TASK_THREAD_NO_TOKEN_IN_ADDRESSES");
   }
 
   // Strategy 3: In-Reply-To/References → task_messages
   for (const h of message.internetMessageHeaders || []) {
     if ((h.name === "In-Reply-To" || h.name === "References") && h.value) {
-      console.log("TASK_THREAD_STRATEGY_3_HEADER", { header: h.name, value: h.value.substring(0, 200) });
+      operationalLog("log", "TASK_THREAD_STRATEGY_3_HEADER");
       const msgIds = h.value.match(/<[^>]+>/g) || [h.value];
       for (const msgId of msgIds) {
         const cleanId = msgId.replace(/[<>]/g, "").trim();
@@ -307,15 +289,15 @@ async function tryMatchTaskThread(message: any, supabase: any): Promise<TaskThre
           const { data: thread } = await supabase
             .from("task_threads").select("thread_token")
             .eq("id", existing.thread_id).maybeSingle();
-          console.log("TASK_THREAD_MATCH_FOUND", { strategy: "in-reply-to", thread_id: existing.thread_id, task_id: existing.task_id, msgId: cleanId });
+          operationalLog("log", "TASK_THREAD_MATCH_FOUND");
           return { matched: true, thread_id: existing.thread_id, task_id: existing.task_id, company_id: existing.company_id, thread_token: thread?.thread_token, match_strategy: "in-reply-to" };
         }
       }
-      console.log("TASK_THREAD_STRATEGY_3_NO_MATCH", { checkedIds: msgIds.length });
+      operationalLog("log", "TASK_THREAD_STRATEGY_3_NO_MATCH");
     }
   }
 
-  console.warn("TASK_THREAD_NO_MATCH_ANY_STRATEGY", { subject: message.subject, from: message.from?.emailAddress?.address });
+  operationalLog("warn", "TASK_THREAD_NO_MATCH_ANY_STRATEGY");
   return { matched: false };
 }
 
@@ -326,17 +308,7 @@ async function processTaskThreadInbound(
   const senderEmail = message.from?.emailAddress?.address?.toLowerCase() || "";
   const senderName = message.from?.emailAddress?.name || senderEmail;
 
-  console.log("INBOUND_MESSAGE_PARSE_START", {
-    thread_id: match.thread_id,
-    task_id: match.task_id,
-    company_id: match.company_id,
-    author_email: senderEmail,
-    author_name: senderName,
-    subject: message.subject,
-    hasBody: !!(message.bodyPreview || message.body?.content),
-    hasAttachments: message.hasAttachments,
-    internetMessageId: message.internetMessageId,
-  });
+  operationalLog("log", "INBOUND_MESSAGE_PARSE_START");
 
   // Extract In-Reply-To and References from headers
   let inReplyTo: string | null = null;
@@ -357,16 +329,12 @@ async function processTaskThreadInbound(
       .eq("external_message_id", message.internetMessageId)
       .maybeSingle();
     if (existingMsg) {
-      console.log("TASK_MESSAGE_ALREADY_EXISTS", { existing_id: existingMsg.id, internetMessageId: message.internetMessageId });
+      operationalLog("log", "TASK_MESSAGE_ALREADY_EXISTS");
       return { message_id: existingMsg.id };
     }
   }
 
-  console.log("TASK_MESSAGE_CREATE_START", {
-    thread_id: match.thread_id,
-    message_type: "external_email",
-    direction: "inbound",
-  });
+  operationalLog("log", "TASK_MESSAGE_CREATE_START");
 
   const { data: msg, error: msgErr } = await supabase
     .from("task_messages").insert({
@@ -396,27 +364,17 @@ async function processTaskThreadInbound(
     }).select("id").single();
 
   if (msgErr) {
-    console.error("TASK_MESSAGE_CREATE_ERROR", {
-      error: msgErr.message,
-      code: msgErr.code,
-      details: msgErr.details,
-      thread_id: match.thread_id,
-      task_id: match.task_id,
-    });
+    operationalLog("error", "TASK_MESSAGE_CREATE_ERROR");
     throw new Error("Failed to insert task thread inbound: " + msgErr.message);
   }
 
-  console.log("TASK_MESSAGE_CREATE_SUCCESS", {
-    message_id: msg!.id,
-    thread_id: match.thread_id,
-    task_id: match.task_id,
-  });
+  operationalLog("log", "TASK_MESSAGE_CREATE_SUCCESS");
 
   // Handle attachments (both regular and inline)
   let attachmentsSaved = 0;
   let attachmentsFailed = 0;
   if (message.hasAttachments) {
-    console.log("ATTACHMENT_SAVE_START", { resourceUrl });
+    operationalLog("log", "ATTACHMENT_SAVE_START");
     try {
       const attResp = await fetch(
         `https://graph.microsoft.com/v1.0/${resourceUrl}/attachments?$expand=microsoft.graph.itemAttachment/item`,
@@ -425,18 +383,15 @@ async function processTaskThreadInbound(
       if (attResp.ok) {
         const attData = await attResp.json();
         const allAtts = attData.value || [];
-        console.log("ATTACHMENT_LIST_FETCHED", {
-          count: allAtts.length,
-          types: allAtts.map((a: any) => ({ name: a.name, type: a["@odata.type"], size: a.size, isInline: a.isInline, contentId: a.contentId })),
-        });
+        operationalLog("log", "ATTACHMENT_LIST_FETCHED");
 
         for (const att of allAtts) {
           if (att["@odata.type"] !== "#microsoft.graph.fileAttachment") {
-            console.log("ATTACHMENT_SKIP_NON_FILE", { name: att.name, type: att["@odata.type"] });
+            operationalLog("log", "ATTACHMENT_SKIP_NON_FILE");
             continue;
           }
           if (!att.contentBytes) {
-            console.warn("ATTACHMENT_SKIP_NO_CONTENT", { name: att.name });
+            operationalLog("warn", "ATTACHMENT_SKIP_NO_CONTENT");
             continue;
           }
 
@@ -445,21 +400,14 @@ async function processTaskThreadInbound(
             const safeName = (att.name || "attachment").replace(/[^a-zA-Z0-9._-]/g, "_");
             const filePath = `${match.company_id}/${match.task_id}/${msg!.id}/${Date.now()}_${safeName}`;
 
-            console.log("ATTACHMENT_UPLOAD_START", {
-              name: att.name,
-              mime: att.contentType,
-              size: bytes.length,
-              isInline: att.isInline || false,
-              contentId: att.contentId || null,
-              path: filePath,
-            });
+            operationalLog("log", "ATTACHMENT_UPLOAD_START");
 
             const { error: upErr } = await supabase.storage
               .from("task-thread-files")
               .upload(filePath, bytes, { contentType: att.contentType || "application/octet-stream" });
 
             if (upErr) {
-              console.error("ATTACHMENT_UPLOAD_ERROR", { name: att.name, error: upErr.message });
+              operationalLog("error", "ATTACHMENT_UPLOAD_ERROR");
               attachmentsFailed++;
               continue;
             }
@@ -474,23 +422,23 @@ async function processTaskThreadInbound(
             }).select("id").single();
 
             if (attInsertErr) {
-              console.error("ATTACHMENT_INSERT_ERROR", { name: att.name, error: attInsertErr.message });
+              operationalLog("error", "ATTACHMENT_INSERT_ERROR");
               attachmentsFailed++;
             } else {
-              console.log("ATTACHMENT_SAVE_SUCCESS", { id: attRow?.id, name: att.name, isInline: att.isInline || false });
+              operationalLog("log", "ATTACHMENT_SAVE_SUCCESS");
               attachmentsSaved++;
             }
           } catch (singleAttErr) {
-            console.error("ATTACHMENT_SINGLE_ERROR", { name: att.name, error: String(singleAttErr) });
+            operationalLog("error", "ATTACHMENT_SINGLE_ERROR");
             attachmentsFailed++;
           }
         }
       } else {
         const errText = await attResp.text();
-        console.error("ATTACHMENT_FETCH_ERROR", { status: attResp.status, error: errText.substring(0, 500) });
+        operationalLog("error", "ATTACHMENT_FETCH_ERROR");
       }
     } catch (attErr) {
-      console.error("ATTACHMENT_PIPELINE_ERROR", { error: String(attErr) });
+      operationalLog("error", "ATTACHMENT_PIPELINE_ERROR");
     }
   }
 
@@ -499,16 +447,7 @@ async function processTaskThreadInbound(
     .update({ last_message_at: new Date().toISOString() })
     .eq("id", match.thread_id);
 
-  console.log("INBOUND_PIPELINE_COMPLETE", {
-    status: attachmentsFailed > 0 ? "partial" : "success",
-    message_id: msg!.id,
-    thread_id: match.thread_id,
-    task_id: match.task_id,
-    sender: senderEmail,
-    match_strategy: match.match_strategy,
-    attachments_saved: attachmentsSaved,
-    attachments_failed: attachmentsFailed,
-  });
+  operationalLog("log", "INBOUND_PIPELINE_COMPLETE");
 
   return { message_id: msg!.id };
 }
@@ -643,7 +582,7 @@ async function processMessage(
         processing_status: "ignored",
       });
     } catch (_ignoreErr) {
-      console.error("Failed to log ignored message:", _ignoreErr);
+      operationalLog("error", "FAILED_TO_LOG_IGNORED_MESSAGE");
     }
     throw new Error("No matching thread found");
   }
@@ -699,12 +638,7 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const notifications = body.value || [];
 
-    console.log("WEBHOOK_RECEIVED", {
-      notification_count: notifications.length,
-      timestamp: webhookReceivedAt.toISOString(),
-      subscriptionIds: notifications.map((n: any) => n.subscriptionId),
-      resources: notifications.map((n: any) => n.resource),
-    });
+    operationalLog("log", "WEBHOOK_RECEIVED");
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -720,7 +654,7 @@ Deno.serve(async (req) => {
         // ── Validate subscription + clientState ──
         const clientState = notification.clientState;
         if (typeof clientState !== "string" || !clientState || typeof notification.subscriptionId !== "string") {
-          console.warn("Rejected inbound notification: missing subscription credentials");
+          operationalLog("warn", "REJECTED_INBOUND_NOTIFICATION_MISSING_SUBSCRIPTION_CREDENTIALS");
           continue;
         }
         {
@@ -733,7 +667,7 @@ Deno.serve(async (req) => {
             .maybeSingle();
 
           if (!subRecord?.company_id) {
-            console.warn("ClientState mismatch or unknown subscription:", notification.subscriptionId);
+            operationalLog("warn", "CLIENTSTATE_MISMATCH_OR_UNKNOWN_SUBSCRIPTION");
             continue;
           }
           companyId = subRecord.company_id;
@@ -747,7 +681,7 @@ Deno.serve(async (req) => {
         if (!accessToken) throw new Error("Missing Azure credentials for inbound webhook");
 
         // Fetch message from Graph (request headers for matching)
-        console.log("INBOUND_MESSAGE_FETCH_START", { resource: resourceUrl });
+        operationalLog("log", "INBOUND_MESSAGE_FETCH_START");
         const msgResp = await fetch(
           `https://graph.microsoft.com/v1.0/${resourceUrl}?$expand=singleValueExtendedProperties($filter=id eq 'String {00020386-0000-0000-C000-000000000046} Name X-MCS-THREAD')&$select=id,subject,body,bodyPreview,from,toRecipients,ccRecipients,replyTo,internetMessageId,conversationId,internetMessageHeaders,hasAttachments,receivedDateTime,webLink,singleValueExtendedProperties`,
           { headers: { Authorization: `Bearer ${accessToken}` } },
@@ -755,7 +689,7 @@ Deno.serve(async (req) => {
 
         if (!msgResp.ok) {
           const errText = await msgResp.text();
-          console.error("INBOUND_MESSAGE_FETCH_ERROR", { status: msgResp.status, error: errText.slice(0, 500) });
+          operationalLog("error", "INBOUND_MESSAGE_FETCH_ERROR");
           try {
             await supabase.from("conversation_email_dead_letters").insert({
               company_id: companyId,
@@ -765,26 +699,14 @@ Deno.serve(async (req) => {
               status: "pending",
             });
           } catch (_dlErr) {
-            console.error("Failed to write dead letter:", _dlErr);
+            operationalLog("error", "FAILED_TO_WRITE_DEAD_LETTER");
           }
           continue;
         }
 
         const message = await msgResp.json();
 
-        console.log("INBOUND_MESSAGE_FETCH_SUCCESS", {
-          id: message.id,
-          subject: message.subject,
-          from: message.from?.emailAddress?.address,
-          toRecipients: (message.toRecipients || []).map((r: any) => r.emailAddress?.address),
-          ccRecipients: (message.ccRecipients || []).map((r: any) => r.emailAddress?.address),
-          replyTo: (message.replyTo || []).map((r: any) => r.emailAddress?.address),
-          internetMessageId: message.internetMessageId,
-          conversationId: message.conversationId,
-          hasAttachments: message.hasAttachments,
-          receivedDateTime: message.receivedDateTime,
-          headerCount: (message.internetMessageHeaders || []).length,
-        });
+        operationalLog("log", "INBOUND_MESSAGE_FETCH_SUCCESS");
 
         // Check idempotency before heavy processing
         if (message.internetMessageId) {
@@ -792,14 +714,14 @@ Deno.serve(async (req) => {
             .from("conversation_email_messages")
             .select("id").eq("outlook_internet_message_id", message.internetMessageId).maybeSingle();
           if (dup) {
-            console.log(`Already processed in conversation: ${message.internetMessageId}`);
+            operationalLog("log", "ALREADY_PROCESSED_IN_CONVERSATION");
             continue;
           }
           const { data: dlDup } = await supabase
             .from("conversation_email_dead_letters")
             .select("id").eq("internet_message_id", message.internetMessageId).maybeSingle();
           if (dlDup) {
-            console.log(`Already in dead letters: ${message.internetMessageId}`);
+            operationalLog("log", "ALREADY_IN_DEAD_LETTERS");
             continue;
           }
           // Also check task_messages idempotency
@@ -807,7 +729,7 @@ Deno.serve(async (req) => {
             .from("task_messages")
             .select("id").eq("external_message_id", message.internetMessageId).maybeSingle();
           if (taskDup) {
-            console.log(`Already processed in task_messages: ${message.internetMessageId}`);
+            operationalLog("log", "ALREADY_PROCESSED_IN_TASK_MESSAGES");
             continue;
           }
         }
@@ -816,19 +738,14 @@ Deno.serve(async (req) => {
         try {
           const orderMsgMatch = await tryMatchOrderMessage(message, supabase);
           if (orderMsgMatch.matched) {
-            console.log("ORDER_MSG_INBOUND_MATCH", {
-              submission_id: orderMsgMatch.submission_id,
-              participant_id: orderMsgMatch.participant_id,
-              strategy: orderMsgMatch.match_strategy,
-              sender: message.from?.emailAddress?.address,
-            });
+            operationalLog("log", "ORDER_MSG_INBOUND_MATCH");
             const result = await processOrderMessageInbound(message, orderMsgMatch, supabase);
-            console.log("ORDER_MSG_INBOUND_DONE", { message_id: result.message_id });
+            operationalLog("log", "ORDER_MSG_INBOUND_DONE");
             processed++;
             continue;
           }
         } catch (orderErr) {
-          console.error("ORDER_MSG_INBOUND_ERROR", { error: String(orderErr), stack: (orderErr as any)?.stack?.substring(0, 500) });
+          operationalLog("error", "ORDER_MSG_INBOUND_ERROR");
           // Fall through to task thread / conversation matching
         }
 
@@ -837,13 +754,7 @@ Deno.serve(async (req) => {
         try {
           const taskThreadMatch = await tryMatchTaskThread(message, supabase);
           if (taskThreadMatch.matched) {
-            console.log("TASK_THREAD_INBOUND_MATCH", {
-              thread_id: taskThreadMatch.thread_id,
-              task_id: taskThreadMatch.task_id,
-              company_id: taskThreadMatch.company_id,
-              strategy: taskThreadMatch.match_strategy,
-              sender: message.from?.emailAddress?.address,
-            });
+            operationalLog("log", "TASK_THREAD_INBOUND_MATCH");
             const result = await processTaskThreadInbound(
               message,
               taskThreadMatch,
@@ -851,13 +762,13 @@ Deno.serve(async (req) => {
               accessToken,
               resourceUrl,
             );
-            console.log("TASK_THREAD_INBOUND_DONE", { message_id: result.message_id });
+            operationalLog("log", "TASK_THREAD_INBOUND_DONE");
             isTaskThread = true;
             processed++;
             continue; // Skip conversation thread processing
           }
         } catch (taskErr) {
-          console.error("TASK_THREAD_INBOUND_ERROR", { error: String(taskErr), stack: (taskErr as any)?.stack?.substring(0, 500) });
+          operationalLog("error", "TASK_THREAD_INBOUND_ERROR");
           // Fall through to conversation matching
         }
 
@@ -899,7 +810,7 @@ Deno.serve(async (req) => {
               await attResp.text();
             }
           } catch (attErr) {
-            console.error("Attachment processing error:", attErr);
+            operationalLog("error", "ATTACHMENT_PROCESSING_ERROR");
           }
         }
 
@@ -925,11 +836,11 @@ Deno.serve(async (req) => {
 
         processed++;
       } catch (notifErr: any) {
-        console.error("Error processing notification:", notifErr);
+        operationalLog("error", "ERROR_PROCESSING_NOTIFICATION");
 
         // ── Dead letter ──
         const rawPayload = {
-          ...notification,
+          ...redactedWebhookEvidence(notification),
           _fetched_message_id: notification.resource,
         };
         try {
@@ -938,11 +849,11 @@ Deno.serve(async (req) => {
             subscription_id: notification.subscriptionId || null,
             raw_payload: rawPayload,
             graph_message_id: notification.resource || null,
-            error: String(notifErr),
+            error: "notification_processing_failed",
             status: "pending",
           });
         } catch (dlErr) {
-          console.error("Failed to write dead letter:", dlErr);
+          operationalLog("error", "FAILED_TO_WRITE_DEAD_LETTER");
         }
       }
     }
@@ -953,9 +864,9 @@ Deno.serve(async (req) => {
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (err) {
-    console.error("Inbound webhook error:", err);
+    operationalLog("error", "INBOUND_WEBHOOK_ERROR");
     return new Response(
-      JSON.stringify({ error: String(err) }),
+      JSON.stringify({ error: "inbound_processing_failed" }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
