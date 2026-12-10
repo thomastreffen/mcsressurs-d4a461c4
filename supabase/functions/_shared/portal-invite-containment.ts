@@ -55,7 +55,7 @@ export async function handlePortalInvite(req: Request, client: any, service: any
   // Delivered only to the bound recipient through the system mailbox; never via the inviter, never echoed.
   const send = deps.send ?? ((m: MailInput) => sendMail(m, { personalToken: null, useSystem: true }));
   const result = await send(invitationMail(inv.email, inv.token, body.full_name ?? null));
-  const reason = result.ok ? null : result.reason;
+  const reason = "reason" in result ? result.reason : null;
   const delivery = result.ok ? "accepted_by_provider" : (reason === "pilot_blocked" || reason === "system_sender_unavailable" || reason === "scope_not_proven" ? "unavailable" : "failed");
   await service.rpc("set_portal_invitation_delivery", { _invitation_id: inv.invitation_id, _status: delivery });
   return json({ invitation_id: inv.invitation_id, delivery }, result.ok ? 200 : 202);
