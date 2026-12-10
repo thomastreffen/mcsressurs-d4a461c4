@@ -1,4 +1,6 @@
 # Konsernutrulling – 10. desember 2026
+- [x] Ressursplan-historikk: read-only uketall/RLS/migreringshistorikk undersøkt; 41 tester og syntetisk uke 47/48/49, eldre måneder, årsskifte/selskapsbytte består. Data finnes; ingen live- eller appkodeendring.
+- [ ] Rapportert tom historikk før uke 48 er ikke reprodusert: venter på administratorens faktiske valgte selskap/person/statusfilter og autoriserte API-resultat. Lesekoblet global orphan-sweep må vurderes separat før live-feilsøking; ingen slik kjøring utført.
 - [x] Skrivebeskyttet sikkerhetsrevisjon: live metadata, kritiske PDF-/portal-kodefunn, 133 tester, 12 isolerte beviskontroller og fire anonyme UI-avslag; norsk ledelsesrapport levert uten driftsendring.
 - [ ] Sikkerhetsgate (NO-GO): P0-utbedringer, avtale-/region-/AI-bevis, MFA/offboarding, restore og full isolert autorisasjonshelflyt krever separat godkjenning; ingen publisering eller tilgangsendring utført.
 - [x] Eksplisitt Microsoft-import med radvalg, forhåndsvisning, servervalidering og create-only lagring
