@@ -1,3 +1,13 @@
+# Fase 3C – 11. desember 2026
+- [x] Skrivebeskyttet ressurskartlegging og forslag fra overordnet objekt, uten historisk flytting
+- [x] Testet eksplisitt organisasjonsvalg, additiv skjemakandidat og avdelingsregel i isolert miljø
+- [ ] Vedvarende organisasjonsvalg i alle syv modulskjema, audit og avdelingscutover venter konkret godkjenning av kandidat/før-etter
+- [x] Effektiv brukeroversikt og beslutningsgrunnlag Sindre/Mats/Andre; roller urørt
+- [ ] Faktisk navngitt tilgangsmatrise og rolleendringer venter autorisert innlogget verifisering og separat godkjenning
+- [x] Avgrenset offentlig medlemskapsoppslag; restrictive meldingsregler og token-RPC bevart, 0154 live
+- [x] Publiseringsdifferanse, 1548 syntetiske regresjoner og risikorapport til Stian/Advania
+- [ ] Publisering av fase 3C-oversiktene og ekte innlogget helflyt venter Thomas/Simens godkjenning; 3B allerede publisert 06:54 UTC
+
 # Konsernutrulling – 10. desember 2026
 - [x] Fase 3: selskapsavgrenset lesing av jobbvedlegg, Bestillinger i eget selskap, 112 anonyme interne funksjoner stengt, Ressursplan-visning skriver aldri (live DB; app krever publisering)
 - [ ] Fase 3 rest: avdelingsavgrensning, skriving av vedlegg på tvers, 63 gjenstående anonyme funksjoner, legacy global admin – venter godkjenning

@@ -30,13 +30,17 @@ export function EffectiveModuleAccessCard({ userAccountId, companies }: { userAc
   });
   const label = (k: string) => APP_MODULES.find((m) => m.key === k)?.label ?? k;
   const byCompany = new Map<string, Row[]>();
-  (data ?? []).forEach((r) => byCompany.set(r.company_id, [...(byCompany.get(r.company_id) ?? []), r]));
+  (data ?? []).forEach((r) => {
+    const rows = byCompany.get(r.company_id) ?? [];
+    if (!rows.some(existing => existing.module_key === r.module_key)) rows.push(r);
+    byCompany.set(r.company_id, rows);
+  });
   return (
     <Card data-testid="effective-module-access">
       <CardContent className="pt-5 space-y-4">
         <div>
           <h3 className="font-semibold">Effektiv modultilgang</h3>
-          <p className="text-sm text-muted-foreground">Faktisk resultat per selskap og hvor det kommer fra. Endres via rolle eller personlige rettigheter over.</p>
+          <p className="text-sm text-muted-foreground">Serverens modulresultat per selskap, med beregnet kilde. Dette er ikke full objekt-/handlingstilgang. Meny, eldre regler og personlige skjulvalg kan avvike.</p>
         </div>
         {isLoading && <p className="text-sm text-muted-foreground">Henter…</p>}
         {error && <p className="text-sm text-destructive">Kunne ikke hente effektiv tilgang. Du ser bare selskaper du selv administrerer.</p>}
@@ -50,9 +54,9 @@ export function EffectiveModuleAccessCard({ userAccountId, companies }: { userAc
                   <span>{label(r.module_key)}</span>
                   <span className="flex items-center gap-2">
                     <span className="text-muted-foreground">{SERVER_SOURCE_LABEL[r.source] ?? r.source}</span>
-                    <Badge variant={r.allowed ? "default" : "outline"}>{r.allowed ? "Tilgang" : "Ingen tilgang"}</Badge>
+                    <Badge variant={r.server_allowed ? "default" : "outline"}>{r.server_allowed ? "Server: tilgang" : "Server: ingen tilgang"}</Badge>
                     {r.allowed !== r.server_allowed && (
-                      <Badge variant="destructive" title="Menyen og serveren er uenige; serveren avgjør data">Kun meny</Badge>
+                      <Badge variant="destructive" title="Beregnet modulgrunnlag og serverkontroll er uenige. Faktisk meny er ikke målt her.">Avvik i beregning</Badge>
                     )}
                   </span>
                 </li>

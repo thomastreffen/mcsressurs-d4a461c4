@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { OrganizationResourceReview } from "@/components/access-control/OrganizationResourceReview";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Building, FolderTree, Paintbrush, Bell } from "lucide-react";
 import { CompaniesTab } from "@/components/access-control/CompaniesTab";
@@ -7,7 +8,9 @@ import { CompanyProfileTab } from "@/components/access-control/CompanyProfileTab
 import { ReminderSettingsTab } from "@/components/access-control/ReminderSettingsTab";
 
 export default function OrganisationPage() {
-  const [tab, setTab] = useState("companies");
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") || "companies";
+  const setTab = (value: string) => { const next = new URLSearchParams(params); next.set("tab", value); setParams(next); };
 
   return (
     <div className="p-4 sm:p-6 space-y-6 max-w-5xl mx-auto">
@@ -19,7 +22,7 @@ export default function OrganisationPage() {
       </div>
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
+        <TabsList className="h-auto flex flex-wrap justify-start">
           <TabsTrigger value="companies" className="gap-1.5">
             <Building className="h-3.5 w-3.5" />
             Selskaper
@@ -28,6 +31,7 @@ export default function OrganisationPage() {
             <FolderTree className="h-3.5 w-3.5" />
             Avdelinger
           </TabsTrigger>
+          <TabsTrigger value="resources">Ressurser og avdeling</TabsTrigger>
           <TabsTrigger value="profile" className="gap-1.5">
             <Paintbrush className="h-3.5 w-3.5" />
             Profil & merkevare
@@ -43,6 +47,9 @@ export default function OrganisationPage() {
         </TabsContent>
         <TabsContent value="departments">
           <DepartmentsTab />
+        </TabsContent>
+        <TabsContent value="resources">
+          <OrganizationResourceReview />
         </TabsContent>
         <TabsContent value="profile">
           <CompanyProfileTab />

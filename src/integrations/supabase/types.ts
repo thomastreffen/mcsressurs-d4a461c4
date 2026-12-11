@@ -20625,6 +20625,10 @@ export type Database = {
           source: string
         }[]
       }
+      admin_organization_inventory: {
+        Args: { _kind: string; _offset?: number }
+        Returns: Json
+      }
       admin_tier_shadow_diff: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -20639,6 +20643,7 @@ export type Database = {
           v1_manage_users: boolean
         }[]
       }
+      admin_user_access_context: { Args: { _account: string }; Returns: Json }
       answer_field_request_by_token: {
         Args: {
           _request_id: string

@@ -22,6 +22,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { PermissionsPanel } from "@/components/permissions/PermissionsPanel";
 import { HardDeleteDialog } from "@/components/person/HardDeleteDialog";
 import { CrossCompanyAccessCard } from "@/components/person/CrossCompanyAccessCard";
+import { UserAccessContextCard } from "@/components/person/UserAccessContextCard";
 import { EffectiveModuleAccessCard } from "@/components/person/EffectiveModuleAccessCard";
 import { useAuth } from "@/hooks/useAuth";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -867,6 +868,7 @@ export default function PersonDetailPage() {
                 effectiveRoleName={effectiveRoleName}
               />
               <div className="mt-6">
+                <UserAccessContextCard userAccountId={account.id} companies={companies} />
                 <EffectiveModuleAccessCard userAccountId={account.id} companies={companies as any} />
               </div>
               <div className="mt-6">
