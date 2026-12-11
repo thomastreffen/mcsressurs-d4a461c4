@@ -23,7 +23,11 @@ export default function PortalActivate() {
   useEffect(() => {
     const token = readInvitationToken(window.location.hash, localStorage);
     if (window.location.hash.includes("invitation=")) history.replaceState(null, "", window.location.pathname);
-    if (!token) { setErrorMsg(ERRORS.invalid_invitation); setStatus("error"); return; }
+    if (!token) {
+      // Ordinary portal sign-in link (no invitation): the portal itself verifies access.
+      supabase.auth.getSession().then(({ data: { session } }) => navigate(session ? "/portal" : "/portal/login", { replace: true }));
+      return;
+    }
     (async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { setStatus("signin"); return; }

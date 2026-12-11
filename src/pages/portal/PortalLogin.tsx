@@ -15,9 +15,11 @@ export default function PortalLogin() {
 
   // Check if already logged in as customer
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user?.user_metadata?.app_role === "customer_user") {
-        navigate("/portal", { replace: true });
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      // Portal access comes from an active portal account (RLS: own row), not from user metadata.
+      if (session) {
+        const { data } = await supabase.from("customer_portal_users").select("id").eq("auth_user_id", session.user.id).eq("status", "active").limit(1).maybeSingle();
+        if (data) { navigate("/portal", { replace: true }); return; }
       }
       setChecking(false);
     });
