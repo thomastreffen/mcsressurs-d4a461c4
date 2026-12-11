@@ -38,6 +38,14 @@ describe("Re-import after 'Fjern feil kobling'", () => {
     const d = decideLink({ existing: { project_id: "job-309", match_state: "needs_confirmation" } as any, suggestion: null });
     expect(d.projectId).toBeNull();
   });
+  it("legacy re-synced link (auto/external with job) is kept for review, never trusted", () => {
+    for (const match_state of ["auto", "external"]) {
+      const d = decideLink({ existing: { project_id: "job-1", match_state, match_reason: "Previously confirmed" } as any, suggestion: null });
+      expect(d.projectId).toBe("job-1");
+      expect(d.legacyPending).toBe(true);
+      expect(isTrustedOutlookBlock({ source: "outlook", project_id: d.projectId, match_state: d.matchState, match_reason: d.matchReason })).toBe(false);
+    }
+  });
   it("FRI never gets a suggestion on re-import", () => {
     expect(maySuggestProject({ subject: "FRI", isAllDay: true })).toBe(false);
   });

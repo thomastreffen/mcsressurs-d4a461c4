@@ -16091,6 +16091,40 @@ export type Database = {
           },
         ]
       }
+      outlook_link_review_audit: {
+        Row: {
+          created_at: string
+          decided_by: string
+          decision: string
+          id: string
+          previous_match_reason: string | null
+          previous_match_state: string | null
+          project_id: string | null
+          schedule_block_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          decided_by: string
+          decision: string
+          id?: string
+          previous_match_reason?: string | null
+          previous_match_state?: string | null
+          project_id?: string | null
+          schedule_block_id: string
+        }
+        Update: {
+          created_at?: string
+          decided_by?: string
+          decision?: string
+          id?: string
+          previous_match_reason?: string | null
+          previous_match_state?: string | null
+          project_id?: string | null
+          schedule_block_id?: string
+        }
+        Relationships: []
+      }
       overtime_approvals: {
         Row: {
           approved_at: string | null
@@ -21824,6 +21858,21 @@ export type Database = {
       }
       legacy_admin_over_person: { Args: { _person: string }; Returns: boolean }
       legacy_admin_over_user: { Args: { _target: string }; Returns: boolean }
+      list_legacy_outlook_links: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          end_at: string
+          id: string
+          match_reason: string
+          match_state: string
+          outlook_subject: string
+          project_id: string
+          project_label: string
+          start_at: string
+          technician_id: string
+          technician_name: string
+        }[]
+      }
       list_order_intake_history: {
         Args: { _company_id: string }
         Returns: {
@@ -22239,6 +22288,10 @@ export type Database = {
           _token: string
         }
         Returns: Json
+      }
+      review_legacy_outlook_link: {
+        Args: { _block_id: string; _confirm: boolean }
+        Returns: undefined
       }
       revoke_all_central_calendar: {
         Args: { _company: string; _phrase: string }

@@ -104,7 +104,11 @@ export interface LinkDecision {
   matchState: "auto" | "needs_confirmation" | "external" | "external_confirmed" | "confirmed";
   matchConfidence: number;
   matchReason: string;
+  /** Legacy link kept for explicit human review: stored, never shown as a trusted job. */
+  legacyPending?: boolean;
 }
+
+export const LEGACY_LINK_REASON = "Eldre kobling – må bekreftes";
 
 /**
  * Decide the stored link for an imported appointment.
@@ -127,6 +131,11 @@ export function decideLink(args: {
   }
   if (deterministicProjectId) {
     return { projectId: deterministicProjectId, suggestedProjectId: null, matchState: "auto", matchConfidence: 100, matchReason: "MCS_BLOCK_ID link" };
+  }
+  // Legacy rows (re-synced "Previously confirmed" → auto/external) keep their project_id until a
+  // human confirms or rejects them; they stay untrusted for display and removal.
+  if (existing?.project_id && (existing.match_state === "auto" || existing.match_state === "external")) {
+    return { projectId: existing.project_id, suggestedProjectId: null, matchState: existing.match_state === "auto" ? "auto" : "external", matchConfidence: 0, matchReason: LEGACY_LINK_REASON, legacyPending: true };
   }
   if (suggestion && suggestion.score >= SUGGESTION_MIN_SCORE) {
     return {

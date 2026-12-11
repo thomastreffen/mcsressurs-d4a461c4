@@ -335,7 +335,7 @@ Deno.serve(async (req) => {
           // Project title only for a trusted/deterministic link; otherwise the Outlook original
           // (or "Opptatt" for private). Never rewrite e.g. "FRI" to a project name.
           let linkedProjectTitle: string | null = null;
-          if (projectId) {
+          if (projectId && !decision.legacyPending) {
             const { data: proj } = await supabase
               .from("events")
               .select("title")
