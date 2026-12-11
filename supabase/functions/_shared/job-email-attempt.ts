@@ -2,10 +2,11 @@ import { sendMail } from "./m365-sender.ts";
 import { recordDelivery } from "./recipient-delivery.ts";
 
 /** One atomic claim per recipient and semantic message. Unknown outcomes never replay. */
-export async function sendJobEmail(db: any, eventId: string, technicianId: string, message: Parameters<typeof sendMail>[0], options: Parameters<typeof sendMail>[1], retryFailed = false) {
+export async function sendJobEmail(db: any, eventId: string, technicianId: string, message: Parameters<typeof sendMail>[0], options: Parameters<typeof sendMail>[1], retryFailed = false, intentId?: string) {
+  // An explicit, user-requested resend is a new communication intent; replays of that same request still dedupe.
   // Rotating response tokens do not create a new communication intent.
   const semanticHtml = message.html.replace(/\/approval\/[a-zA-Z0-9-]+/g, "/approval/response");
-  const bytes = new TextEncoder().encode(JSON.stringify([eventId, technicianId, message.to, message.subject, semanticHtml]));
+  const bytes = new TextEncoder().encode(JSON.stringify([eventId, technicianId, message.to, message.subject, semanticHtml, intentId ?? null]));
   const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))).map(b => b.toString(16).padStart(2, "0")).join("");
   const key = `job-email:${eventId}:${technicianId}:${hash}`;
   const claim = await db.rpc("claim_job_email_attempt", { _key: key, _event: eventId, _technician: technicianId, _retry: retryFailed });

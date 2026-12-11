@@ -40,7 +40,7 @@ export function LinkedTaskSection({
   const resendJobInfo = async (jobId: string) => {
     setResending(true);
     try {
-      const { data, error } = await invokeWithSession("create-approval", { body: { job_id: jobId, resend: true } });
+      const { data, error } = await invokeWithSession("create-approval", { body: { job_id: jobId, resend: true, resend_request_id: crypto.randomUUID() } });
       if (error || (data as any)?.error) throw new Error(error?.message || (data as any)?.error);
       const results: any[] = (data as any)?.results || [];
       const sent = results.filter((r) => r.emailSent).length;

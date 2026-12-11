@@ -53,6 +53,8 @@ export async function syncTechnicianDays(args: {
    * event (or earlier failures). Never PATCH or DELETE existing events.
    */
   createMissingOnly?: boolean;
+  /** Explicit update: PATCH linked days even when times match, so address/title/description reach Outlook. */
+  refreshContent?: boolean;
   /** Exact dates from an explicit authorized removal, never inferred from a missing read. */
   confirmedDeleteDays?: string[];
   store: DayStore;
@@ -92,6 +94,10 @@ export async function syncTechnicianDays(args: {
   }
 
   const diff = diffDayPlan(plan, links);
+  if (args.refreshContent && !args.createMissingOnly) {
+    diff.updates.push(...diff.unchanged.filter(u => u.link.outlook_event_id));
+    diff.unchanged = diff.unchanged.filter(u => !u.link.outlook_event_id);
+  }
   const results: DayResult[] = [];
 
   for (const { item, link } of diff.unchanged) {

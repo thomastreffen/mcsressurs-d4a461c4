@@ -6,6 +6,16 @@ import { Switch } from "@/components/ui/switch";
 import { QueryErrorNotice } from "./QueryErrorNotice";
 import { healthState, MONITOR_HEALTH_LABEL, type MonitorHealth } from "@/lib/contract-watch-monitor";
 
+/** Only the configured monitor owner may read status; other superadmins get no request and no error. */
+export function useIsContractWatchOwner(enabled = true) {
+  return useQuery({ queryKey: ["cw-monitor-owner"], enabled, staleTime: 300_000, queryFn: async () => {
+    const { data: u } = await supabase.auth.getUser();
+    if (!u.user) return false;
+    const { data, error } = await supabase.rpc("cw_is_monitor_owner", { _uid: u.user.id });
+    if (error) throw error;
+    return data === true;
+  } });
+}
 export function useContractWatchMonitor(enabled = true) {
   return useQuery({ queryKey: ["cw-monitor"], enabled, staleTime: 30_000, queryFn: async () => {
     const { data, error } = await supabase.rpc("cw_monitor_status");
@@ -15,8 +25,9 @@ export function useContractWatchMonitor(enabled = true) {
   } });
 }
 export function ContractWatchMonitorCard() {
-  const q = useContractWatchMonitor(); const qc = useQueryClient();
+  const owner = useIsContractWatchOwner(); const q = useContractWatchMonitor(owner.data === true); const qc = useQueryClient();
   const stop = useMutation({ mutationFn: async () => { const { error } = await supabase.rpc("cw_monitor_stop"); if (error) throw error; }, onSuccess: () => qc.invalidateQueries({ queryKey: ["cw-monitor"] }) });
+  if (owner.data === false) return <section aria-label="Automatisk Avtalevakt" className="border border-border rounded-md p-4 bg-card"><h2 className="font-semibold">Automatisk Avtalevakt</h2><p className="text-sm text-muted-foreground">Overvåkingsstatus vises kun for postkassens eier.</p></section>;
   const h = q.data; const state = h ? healthState(h) : null;
   return <section aria-label="Automatisk Avtalevakt" className="space-y-3 border border-border rounded-md p-4 bg-card">
     <div className="flex items-center justify-between gap-3"><h2 className="font-semibold">Automatisk Avtalevakt</h2><Switch aria-label="Automatisk overvåking" checked={!!h?.auto_enabled} disabled /></div>

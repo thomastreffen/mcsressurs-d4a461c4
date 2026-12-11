@@ -715,6 +715,7 @@ async function syncMultiDayForTech(
     action: action === "force_update" ? "update" : action === "create_missing_days" ? "create" : action as "create" | "update" | "delete",
     updateOnly: action === "create_missing_days" ? false : updateOnly,
     createMissingOnly: action === "create_missing_days",
+    refreshContent: action === "update" || action === "force_update",
     store,
     graph: dayGraph(msToken, tech.email),
     buildBody: (item: DayPlanItem) => {

@@ -238,7 +238,11 @@ Deno.serve(async (req) => {
     // resource_plan edit on the job's own company (checked after job fetch).
     const isGlobalAdmin = await requireGlobalAccessManager(supabaseAdmin, callerUserId);
 
-    const { job_id, reminder_profile, reminder_config, response_required, time_change, info_changes, resend, technician_ids, queue_dispatch, send_notification } = await req.json();
+    const { job_id, reminder_profile, reminder_config, response_required, time_change, info_changes, resend, technician_ids, queue_dispatch, send_notification, resend_request_id } = await req.json();
+    // Manual resend: one intent per click (client id), so a second click really sends again.
+    const resendIntent = resend === true && queue_dispatch !== true
+      ? (typeof resend_request_id === "string" && /^[0-9a-f-]{36}$/i.test(resend_request_id) ? resend_request_id : crypto.randomUUID())
+      : undefined;
     const isResend = resend === true || queue_dispatch === true;
     if (typeof job_id !== "string" || !/^[0-9a-f-]{36}$/i.test(job_id)) {
       return new Response(JSON.stringify({ error: "Missing job_id" }), {
@@ -381,7 +385,7 @@ Deno.serve(async (req) => {
           ? `<p><strong>Planlagte dager (${plannedDays.length}):</strong></p><ul>${plannedDays.map((d) => `<li>${escapeHtml(d)}</li>`).join("")}</ul>`
           : "";
         const html = `<h1>${escapeHtml(job.title)}</h1><p>Til informasjon – ingen oppdragsbekreftelse kreves.</p><table>${briefEmailRows(job.__brief, { date: schedule.startDate, time: `${schedule.startTime} – ${schedule.endTime}` })}</table>${daysHtml}${jobAttachmentLinks(job.id, job.attachments)}`;
-        const sent = await sendJobEmail(supabaseAdmin, job_id, tech.id, { to: tech.email ?? "", subject: `Møte / informasjon: ${displayNumber} – ${job.title}`, html, replyTo }, { personalToken: msToken, useSystem }, isResend);
+        const sent = await sendJobEmail(supabaseAdmin, job_id, tech.id, { to: tech.email ?? "", subject: `Møte / informasjon: ${displayNumber} – ${job.title}`, html, replyTo }, { personalToken: msToken, useSystem }, isResend, resendIntent);
         results.push({ techId: tech.id, emailSent: sent.ok, graphStatus: sent.status, alreadyRecorded: sent.duplicate, ...(!sent.ok ? { reasonCode: sent.reason } : {}) });
         continue;
       }
@@ -413,7 +417,7 @@ Deno.serve(async (req) => {
         const techTimes = techTimeMap.get(tech.id);
         const { subject, body } = buildApprovalEmail(job, tech.name, token ?? "", displayNumber, false, techTimes?.start_at, techTimes?.end_at, [], plannedDays, !isSelf);
         const sent = await sendJobEmail(supabaseAdmin, job_id, tech.id, { to: tech.email, subject: `Jobbinfo (sendt på nytt): ${displayNumber} – ${job.title}`, html: body, replyTo },
-          { personalToken: msToken, useSystem }, true);
+          { personalToken: msToken, useSystem }, true, resendIntent);
         const ok = sent.ok;
         if (!sent.ok) console.error("[create-approval] Resend failed:", sent.reason, sent.status);
         results.push({ techId: tech.id, techName: tech.name, emailSent: ok, graphStatus: sent.status, alreadyRecorded: sent.duplicate, ...(sent.ok ? {} : { reasonCode: sent.reason, error: sent.detail }) });
@@ -525,7 +529,7 @@ Deno.serve(async (req) => {
       if (canSend && tech.email) {
         const techTimes = techTimeMap.get(tech.id);
         const { subject, body } = buildApprovalEmail(job, tech.name, approvalToken, displayNumber, isTimeChange, techTimes?.start_at, techTimes?.end_at, infoChanges, plannedDays);
-        const sent = await sendJobEmail(supabaseAdmin, job_id, tech.id, { to: tech.email, subject, html: body, replyTo }, { personalToken: msToken, useSystem }, isResend);
+        const sent = await sendJobEmail(supabaseAdmin, job_id, tech.id, { to: tech.email, subject, html: body, replyTo }, { personalToken: msToken, useSystem }, isResend, resendIntent);
         if (sent.ok) results.push({ techId: tech.id, token: approvalToken, emailSent: true, graphStatus: sent.status, alreadyRecorded: sent.duplicate });
         else {
           console.error("[create-approval] Email send failed:", sent.reason, sent.status);

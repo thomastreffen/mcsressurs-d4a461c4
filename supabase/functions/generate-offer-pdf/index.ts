@@ -28,11 +28,12 @@ serve(async (req) => {
     const storageClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
     // Fetch all data in parallel
-    const [itemsRes, orderLinesRes, settingsRes, companyRes, countRes] = await Promise.all([
+    const [itemsRes, orderLinesRes, settingsRes, companyRes, internalCompanyRes, countRes] = await Promise.all([
       supabase.from("calculation_items").select("*").eq("calculation_id", calculation_id).order("type").order("title"),
       supabase.from("order_lines").select("*").eq("calculation_id", calculation_id).order("sort_order"),
       supabase.from("settings").select("key, value").eq("key", "material_multiplier"),
-      supabase.from("company_settings").select("*").eq("id", calc.company_id).single(),
+      supabase.from("company_settings").select("*").eq("id", calc.company_id).maybeSingle(),
+      supabase.from("internal_companies").select("name").eq("id", calc.company_id).maybeSingle(),
       supabase.from("offers").select("id", { count: "exact", head: true }).eq("calculation_id", calculation_id).eq("company_id", calc.company_id),
     ]);
     if ([itemsRes, orderLinesRes, settingsRes, companyRes, countRes].some(r => r.error)) throw new Error("offer_source_read_failed");
@@ -40,7 +41,8 @@ serve(async (req) => {
     const legacyItems = itemsRes.data || [];
     const orderLines = orderLinesRes.data || [];
     const useOrderLines = orderLines.length > 0;
-    const company = companyRes.data;
+    // No saved company profile is valid: fall back to the company's own name, never another company's profile.
+    const company = companyRes.data ?? { company_name: internalCompanyRes.data?.name ?? null };
     const version = (countRes.count || 0) + 1;
     const showDiscount = calc.show_discount_in_offer === true;
 

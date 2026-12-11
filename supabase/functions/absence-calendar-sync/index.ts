@@ -101,6 +101,11 @@ Deno.serve(async (req) => {
       .single();
     if (absErr || !absence) throw new Error("Absence not found");
 
+    // Nothing was ever put in Outlook: deletion needs no Microsoft connection.
+    if (action === "delete" && !absence.outlook_event_id) {
+      return new Response(JSON.stringify({ status: "no_event" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
     // Resolve the person → auth user for MS token lookup
     const { data: person } = await sb
       .from("people")
