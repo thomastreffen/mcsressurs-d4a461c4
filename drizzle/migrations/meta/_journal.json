@@ -1086,6 +1086,13 @@
       "when": 1796972357534,
       "tag": "0154_phase3c_readonly_admin_and_private_membership",
       "breakpoints": true
+    },
+    {
+      "idx": 155,
+      "version": "7",
+      "when": 1796985975856,
+      "tag": "0155_harden_inventory_and_task_thread_uploads",
+      "breakpoints": true
     }
   ]
 }
